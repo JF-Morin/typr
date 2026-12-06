@@ -267,9 +267,11 @@ M.char_accuracy = function()
 
   state.stats.char_stats = { all = totalchars_count, wrong = wrongchars_count }
 
-  for key, val in pairs(rightchars) do
-    local sum = (wrongchars[key] or 0) + val
-    result[key] = math.floor((val / sum) * 100)
+  -- include chars that were never typed correctly, otherwise they would not be recorded at all
+  for key in pairs(vim.tbl_extend("force", {}, rightchars, wrongchars)) do
+    local right = rightchars[key] or 0
+    local sum = (wrongchars[key] or 0) + right
+    result[key] = math.floor((right / sum) * 100)
   end
 
   state.stats.char_accuracy = result

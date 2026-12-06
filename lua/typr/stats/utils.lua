@@ -14,6 +14,9 @@ M.gen_default_stats = function()
     accuracy_hist = {},
     char_accuracy = {},
     char_times = {},
+    -- number of saved results that included each char, used to weight the per-key averages
+    char_accuracy_counts = {},
+    char_times_counts = {},
     char_stats = { all = 0, wrong = 0 },
     word_stats = { all = 0, wrong = 0 },
     test_history = {},
@@ -46,20 +49,67 @@ M.save_str_tofile = function(tb)
   file:close()
 end
 
+-- Older stats files have no per-key counts: their averages were weighted by the global test count.
+-- char_times was also averaged incorrectly before, so those values get the lowest weight and new results correct them quickly.
+local migrate = function(data)
+  if not data.char_accuracy_counts and data.char_accuracy then
+    data.char_accuracy_counts = {}
+    for k in pairs(data.char_accuracy) do
+      data.char_accuracy_counts[k] = math.max(data.times or 0, 1)
+    end
+  end
+
+  if not data.char_times_counts and data.char_times then
+    data.char_times_counts = {}
+    for k in pairs(data.char_times) do
+      data.char_times_counts[k] = 1
+    end
+  end
+
+  return data
+end
+
 M.restore_stats = function()
   local path = state.config.stats_filepath
   local ok, stats = pcall(dofile, path)
 
   if ok then
-    state.data = vim.json.decode(stats)
+    local data = migrate(vim.json.decode(stats))
+    -- fill in fields added after the file was written
+    state.data = vim.tbl_deep_extend("keep", data, M.gen_default_stats())
   else
     state.data = M.gen_default_stats()
     M.save_str_tofile(state.data)
   end
 end
 
-M.save = function()
-  local stats = state.stats
+local running_avg = function(avgs, counts, k, v)
+  local n = counts[k] or 0
+  counts[k] = n + 1
+  return ((avgs[k] or 0) * n + v) / (n + 1)
+end
+
+-- Per-key results only (accuracy, speed, keystroke totals). Typing lessons save only these.
+M.save_key_stats = function(stats)
+  local tmp = state.data
+
+  for k, v in pairs(stats.char_accuracy or {}) do
+    local avg = running_avg(tmp.char_accuracy, tmp.char_accuracy_counts, k, v)
+    tmp.char_accuracy[k] = math.floor(avg + 0.5)
+  end
+
+  for k, v in pairs(stats.char_times or {}) do
+    tmp.char_times[k] = running_avg(tmp.char_times, tmp.char_times_counts, k, v)
+  end
+
+  tmp.char_stats = {
+    all = tmp.char_stats.all + stats.char_stats.all,
+    wrong = tmp.char_stats.wrong + stats.char_stats.wrong,
+  }
+end
+
+-- Test-level results: wpm, accuracy, histories, activity.
+M.save_test_stats = function(stats)
   local tmp = state.data
 
   tmp.times = tmp.times + 1
@@ -98,24 +148,6 @@ M.save = function()
 
   tmp.total_secs = tmp.total_secs + state.secs
 
-  -- calc wrong chars
-  for k, v in pairs(stats.char_accuracy) do
-    local char_avg = tmp.char_accuracy[k] or 100
-
-    tmp.char_accuracy[k] = ((char_avg * oldtimes) + v) / times
-    tmp.char_accuracy[k] = math.floor(tmp.char_accuracy[k])
-  end
-
-  -- calc char times
-  for k, v in pairs(stats.char_times) do
-    tmp.char_times[k] = ((tmp.char_times[k] or 0) + v) / times
-  end
-
-  tmp.char_stats = {
-    all = tmp.char_stats.all + stats.char_stats.all,
-    wrong = tmp.char_stats.wrong + stats.char_stats.wrong,
-  }
-
   tmp.word_stats = {
     all = tmp.word_stats.all + stats.word_stats.all,
     wrong = tmp.word_stats.wrong + stats.word_stats.wrong,
@@ -132,11 +164,16 @@ M.save = function()
 
   local date = os.date "%d%m%Y"
   tmp.activity[date] = (tmp.activity[date] or 0) + 1
+end
 
-  state.data = tmp
+M.save = function()
+  local stats = state.stats
+
+  M.save_key_stats(stats)
+  M.save_test_stats(stats)
+
   state.stats.char_times = {}
-
-  M.save_str_tofile(tmp)
+  M.save_str_tofile(state.data)
 end
 
 M.init_volt = function()
