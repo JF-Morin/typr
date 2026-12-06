@@ -132,6 +132,9 @@ end
 M.mode_funcs = {
   words = M.words_to_lines,
   phrases = M.phrases_to_lines,
+  lessons = function()
+    return require("typr.lessons").gen_lines()
+  end,
 }
 
 M.gen_default_lines = function()
@@ -266,6 +269,7 @@ M.char_accuracy = function()
   end
 
   state.stats.char_stats = { all = totalchars_count, wrong = wrongchars_count }
+  state.stats.char_misses = wrongchars
 
   -- include chars that were never typed correctly, otherwise they would not be recorded at all
   for key in pairs(vim.tbl_extend("force", {}, rightchars, wrongchars)) do
@@ -339,11 +343,19 @@ M.on_finish = function()
     M.char_accuracy()
     M.char_times_calc()
 
+    -- lessons save only per key stats, and must update before the results are drawn
+    local lessons_mode = state.config.mode == "lessons"
+    if lessons_mode then
+      require("typr.lessons").on_step_finish()
+    end
+
     M.set_emptylines()
     require("typr").initialize_volt()
     volt.redraw(state.buf, "all")
 
-    require("typr.stats.utils").save()
+    if not lessons_mode then
+      require("typr.stats.utils").save()
+    end
   end)
 end
 

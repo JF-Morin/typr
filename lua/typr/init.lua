@@ -81,6 +81,7 @@ M.open = function()
     after_close = function()
       state.reset_vars()
       state.buf = nil
+      require("typr.lessons").on_close()
     end,
   }
 

@@ -18,6 +18,21 @@ return function()
   map("n", "n", myapi.toggle_numbers, { buffer = state.buf })
   map("n", "r", myapi.toggle_random, { buffer = state.buf })
   map("n", "p", myapi.toggle_phrases, { buffer = state.buf })
+  map("n", "l", myapi.toggle_lessons, { buffer = state.buf })
+  map("n", "L", function()
+    if state.config.mode == "lessons" then
+      require("typr.lessons.ui").pick()
+    end
+  end, { buffer = state.buf })
+
+  -- lessons: continue to the next step / lesson; default <CR> otherwise
+  map("n", "<CR>", function()
+    if state.config.mode ~= "lessons" then
+      return "<CR>"
+    end
+    vim.schedule(require("typr.lessons").continue)
+    return ""
+  end, { buffer = state.buf, expr = true })
 
   for _, v in ipairs { 3, 6, 9 } do
     map("n", tostring(v), function()

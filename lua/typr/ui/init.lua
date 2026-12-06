@@ -2,6 +2,10 @@ local M = {}
 local state = require "typr.state"
 local voltui = require "volt.ui"
 
+local config_mode = function()
+  return state.config.mode
+end
+
 M.words = function()
   return state.ui_lines
 end
@@ -9,11 +13,12 @@ end
 M.headerbtns = function()
   local config = state.config
 
-  local line = {
-    { "  Symbols ", config.symbols and "exgreen" or "normal" },
-    { "   Numbers ", config.numbers and "exgreen" or "normal" },
-    { "   Random ", config.random and "exgreen" or "normal" },
-    { "   Phrases ", config.mode == 'phrases' and "exgreen" or "normal" },
+  local line = config.mode == "lessons" and require("typr.lessons.ui").header() or {
+    { " Symbols ", config.symbols and "exgreen" or "normal" },
+    { "  Numbers ", config.numbers and "exgreen" or "normal" },
+    { "  Random ", config.random and "exgreen" or "normal" },
+    { "  Phrases ", config.mode == 'phrases' and "exgreen" or "normal" },
+    { " 󰌌 Lessons ", "normal" },
     { "_pad_" },
     { "Lines ", "exred" },
     { " 3 *", state.linecount == 3 and "" or "commentfg" },
@@ -40,8 +45,15 @@ M.stats = function()
     }
   end
 
+  local lessons_mode = config_mode() == "lessons" and state.lesson
+
+  -- lessons: the last step shows the whole lesson's result
+  if lessons_mode and state.lesson.phase == "lesson_done" then
+    return require("typr.lessons.ui").lesson_results()
+  end
+
   local txts = {
-    { "Results:", "Added" },
+    { lessons_mode and require("typr.lessons.ui").results_label() or "Results:", "Added" },
     { "  Words : " .. stats.correct_word_ratio },
     { "    Accuracy: " .. stats.accuracy .. "%" },
     { "_pad_" },
@@ -62,7 +74,16 @@ M.stats = function()
   return lines
 end
 
+-- lessons: learned keys under the text (no lines in other modes)
+M.lessonkeys = function()
+  return require("typr.lessons.ui").keys()
+end
+
 M.mappings = function()
+  if state.config.mode == "lessons" then
+    return require("typr.lessons.ui").hints()
+  end
+
   return {
     {
       { " ESC ", "visual" },
