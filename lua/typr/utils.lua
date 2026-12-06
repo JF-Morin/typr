@@ -320,6 +320,10 @@ M.set_emptylines = function()
   end
 
   vim.api.nvim_buf_set_lines(state.buf, 0, -1, false, lines)
+
+  -- replacing the lines moves the extmarks of rows that no longer exist onto the last row,
+  -- where they would be drawn over the new content; every caller redraws everything next
+  vim.api.nvim_buf_clear_namespace(state.buf, state.ns, 0, -1)
 end
 
 M.on_finish = function()
