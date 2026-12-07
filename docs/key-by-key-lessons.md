@@ -181,6 +181,8 @@ Implemented in `lua/typr/lessons/progress.lua`:
 
 ## 5. User interface
 
+> **Superseded by the unified window** (`docs/unified-window.md`): lessons now have their own tab with a lesson map (replacing lessons mode in the typing window, the `l` toggle and the `vim.ui.select` picker), `L` / `<BS>` go back to the map, and progress is shown in Stats → Lessons. The lesson typing view below (header, keys row, results, hints, `<CR>` / `<C-r>`) is unchanged.
+
 ### 5.1 Entry points
 
 - `:Typr`: new header button **Lessons** (key `l`) toggles `config.mode = "lessons"`, like `p` for Phrases. Entering lessons mode turns off symbols/numbers/random and ignores the Lines buttons (steps set their own line count).

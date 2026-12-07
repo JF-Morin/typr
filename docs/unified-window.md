@@ -1,6 +1,6 @@
 # Unified Window — Feature Spec
 
-Status: planned · Branch: `feature/UnifiedWindow` (based on `feature/KeyByKeyLessons`)
+Status: implemented (phases 1–6) · Branch: `feature/UnifiedWindow` (based on `feature/KeyByKeyLessons`)
 
 ## 1. Summary
 
@@ -317,7 +317,8 @@ Everything else unchanged, including `config.lessons`.
 5. ✅ **Stats Lessons panel** (+ `total_secs` in progress).
    - Done: `lua/typr/stats/lessons.lua` (title + curriculum key, summary box: passed, stars, current lesson; one bar per unit with passed/total and stars; attempts and time in lessons; keys missed most in the last attempt of each lesson), sub-tab `󰑴 Lessons`, key `L`. `progress.record` accumulates `entry.total_secs`.
    - Sub-tabs now have different heights: switching sub-tab (and refreshing the tab) clears the Stats buffer's extmarks before redrawing, otherwise rows of a taller sub-tab stayed under a shorter one.
-6. **Tests and docs**: update `tests/e2e.lua` (tabs, views, pause, map navigation, single window), README (one window, tabs, `default_tab`, `winlayout` removed), `CLAUDE.md`, this spec.
+6. ✅ **Tests and docs**: update `tests/e2e.lua` (tabs, views, pause, map navigation, single window), README (one window, tabs, `default_tab`, `winlayout` removed), `CLAUDE.md`, this spec.
+   - Tests were updated in each phase (`tests/e2e.lua` covers all tabs, views, pause / resume, the map, the Stats Lessons panel, resize, close / reopen, `default_tab`); this phase updated README, `tests/README.md`, `CLAUDE.md` and both specs.
 
 ## 9. Edge cases
 
