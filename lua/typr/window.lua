@@ -8,6 +8,7 @@ local state = require "typr.state"
 
 M.tabs = {
   { id = "typing", label = "󰌌 Typing" },
+  { id = "lessons", label = "󰑴 Lessons" },
   { id = "stats", label = "󰄨 Stats" },
 }
 
@@ -125,7 +126,10 @@ local function create_views()
   state.views = {
     stats = stats_buf,
     typing = require("typr").create_typing_view(),
+    lessons_map = require("typr.lessons.map").create_view(),
+    lessons_typing = require("typr.lessons").create_view(),
   }
+  state.lessons_view = state.lessons_view or "map"
 
   for _, buf in pairs(state.views) do
     common_mappings(buf)
@@ -142,6 +146,14 @@ local function default_tab()
 end
 
 -------------------------------- open / switch / close --------------------------------
+
+-- buffer of a tab: the Lessons tab shows its map or its typing view
+local function tab_buf(tab)
+  if tab == "lessons" then
+    return state.views[state.lessons_view == "typing" and "lessons_typing" or "lessons_map"]
+  end
+  return state.views[tab]
+end
 
 M.open = function(tab)
   tab = tab or default_tab()
@@ -164,7 +176,7 @@ M.open = function(tab)
   state.dim_win = api.nvim_open_win(state.dim_buf, false, dim_config())
   vim.wo[state.dim_win].winblend = 20
 
-  state.win = api.nvim_open_win(state.views[tab], true, win_config())
+  state.win = api.nvim_open_win(tab_buf(tab), true, win_config())
   api.nvim_win_set_hl_ns(state.win, state.ns)
   api.nvim_set_hl(state.ns, "FloatBorder", { link = "typrborder" })
   api.nvim_set_hl(state.ns, "Normal", { link = "typrnormal" })
@@ -194,7 +206,7 @@ M.show = function(tab)
     return M.open(tab)
   end
 
-  local buf = state.views[tab]
+  local buf = tab_buf(tab)
   if not buf then
     return
   end
@@ -207,16 +219,24 @@ M.show = function(tab)
   state.last_tab = tab
   set_win_options()
 
-  if tab == "stats" then
+  if buf == state.views.stats then
     require("typr.stats").refresh(buf)
     api.nvim_win_set_cursor(state.win, { 1, 0 })
-  elseif tab == "typing" then
-    local s = require("typr").typing_session()
-    -- a test in progress keeps its cursor
+  elseif buf == state.views.lessons_map then
+    require("typr.lessons.map").refresh(buf)
+  else
+    -- typing views: a test in progress keeps its cursor
+    local s = require("typr.session").get(buf)
     if not s.lastchar then
       s:place_cursor()
     end
   end
+end
+
+-- switch the Lessons tab between its map and its typing view
+M.show_lessons_view = function(view)
+  state.lessons_view = view
+  M.show "lessons"
 end
 
 local function cycle(step)
@@ -245,9 +265,14 @@ M.resize = function()
     api.nvim_win_set_config(state.dim_win, dim_config())
   end
 
-  local s = require("typr").typing_session()
-  if s.buf and not s.lastchar then
-    s:relayout()
+  for _, s in ipairs { require("typr").typing_session(), require("typr.lessons").session() } do
+    if s.buf and not s.lastchar then
+      s:relayout()
+    end
+  end
+
+  if state.tab == "lessons" and state.lessons_view == "map" then
+    require("typr.lessons.map").refresh(state.views.lessons_map)
   end
 end
 
@@ -263,6 +288,7 @@ M.close = function()
   api.nvim_clear_autocmds { group = augroup }
 
   require("typr").typing_session():detach()
+  require("typr.lessons").session():detach()
   require("typr.lessons").on_close()
 
   require("volt.utils").close { bufs = bufs }

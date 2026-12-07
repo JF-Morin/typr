@@ -3,10 +3,6 @@ local state = require "typr.state"
 local voltui = require "volt.ui"
 local session = require "typr.session"
 
-local config_mode = function()
-  return state.config.mode
-end
-
 -- section renderers are called by volt with the buffer; each finds its typing session
 M.words = function(buf)
   return session.get(buf).ui_lines
@@ -16,12 +12,11 @@ M.headerbtns = function(buf)
   local config = state.config
   local linecount = session.get(buf).linecount
 
-  local line = config.mode == "lessons" and require("typr.lessons.ui").header() or {
-    { " Symbols ", config.symbols and "exgreen" or "normal" },
-    { "  Numbers ", config.numbers and "exgreen" or "normal" },
-    { "  Random ", config.random and "exgreen" or "normal" },
-    { "  Phrases ", config.mode == 'phrases' and "exgreen" or "normal" },
-    { " 󰌌 Lessons ", "normal" },
+  local line = {
+    { "  Symbols ", config.symbols and "exgreen" or "normal" },
+    { "   Numbers ", config.numbers and "exgreen" or "normal" },
+    { "   Random ", config.random and "exgreen" or "normal" },
+    { "   Phrases ", config.mode == 'phrases' and "exgreen" or "normal" },
     { "_pad_" },
     { "Lines ", "exred" },
     { " 3 *", linecount == 3 and "" or "commentfg" },
@@ -49,7 +44,7 @@ M.stats = function(buf)
     }
   end
 
-  local lessons_mode = config_mode() == "lessons" and state.lesson
+  local lessons_mode = s.name == "lessons"
 
   -- lessons: the last step shows the whole lesson's result
   if lessons_mode and state.lesson.phase == "lesson_done" then
@@ -78,16 +73,7 @@ M.stats = function(buf)
   return lines
 end
 
--- lessons: learned keys under the text (no lines in other modes)
-M.lessonkeys = function()
-  return require("typr.lessons.ui").keys()
-end
-
 M.mappings = function()
-  if state.config.mode == "lessons" then
-    return require("typr.lessons.ui").hints()
-  end
-
   return {
     {
       { " ESC ", "visual" },

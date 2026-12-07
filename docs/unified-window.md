@@ -306,7 +306,10 @@ Everything else unchanged, including `config.lessons`.
    - `VimResized`: new size and position; the Typing view is re-centered only if its test has not started.
    - Typr no longer calls `volt.mappings`: `q` / `<Esc>` / `<Tab>` / `<S-Tab>` / `<C-t>` are mapped per view, and the window's `WinClosed` closes everything (backdrop, views, timers).
    - Stats: `stats/init.lua` builds the view (`create_view`, `refresh` on every show), `stats/layout.lua` is the vertical layout only (`.subtabs` = names), sub-tab and months state in `state.stats_view`. Highlights for Stats are set after the views exist (they mix volt's `ExRed`/`ExGreen`..., defined once volt has run).
-3. **Lessons tab**: lessons move out of the Typing tab into their own session/buffer; map view; `<BS>`/`L` back to the map; remove `l`, the Lessons button and the `vim.ui.select` picker.
+3. ✅ **Lessons tab**: lessons move out of the Typing tab into their own session/buffer; map view; `<BS>`/`L` back to the map; remove `l`, the Lessons button and the `vim.ui.select` picker.
+   - Done: `lessons.session()` (its own typing session, layout `lessons/layout.lua`), `lessons.create_view()` (typing view, keys `<CR>` `<C-r>` `<BS>` `L`), `lessons/map.lua` (map view, `create_view` / `refresh`). `window.show_lessons_view("map" | "typing")`; `state.lessons_view` remembers which one the tab shows. `Session:create_view()` / `Session:user_hooks()` build both typing views (`config.mappings` / `on_attach` run for each).
+   - Typing tab: free practice only. `config.mode = "lessons"` falls back to words; header buttons restored to upstream; `api` has no lessons guards.
+   - Differences from the mockup in 3.2: the map's key hints are on the second row (under the summary) instead of at the bottom, so they stay visible when the list scrolls; status icons are Nerd Font glyphs (play / check / lock) instead of emoji (emoji width varies between terminals); the selected row is drawn with `Visual` (no `cursorline`); mouse selection of rows is not implemented.
 4. **Pause / resume** on view switches.
 5. **Stats Lessons panel** (+ `total_secs` in progress).
 6. **Tests and docs**: update `tests/e2e.lua` (tabs, views, pause, map navigation, single window), README (one window, tabs, `default_tab`, `winlayout` removed), `CLAUDE.md`, this spec.

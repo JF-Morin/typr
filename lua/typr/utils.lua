@@ -131,9 +131,6 @@ end
 M.mode_funcs = {
   words = M.words_to_lines,
   phrases = M.phrases_to_lines,
-  lessons = function(session)
-    return require("typr.lessons").gen_lines(session)
-  end,
 }
 
 M.gen_lines_diff = function(line, userline)

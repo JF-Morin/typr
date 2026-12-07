@@ -6,9 +6,10 @@ local M = {
 
   -- the window (lua/typr/window.lua)
   win = nil,
-  tab = nil, -- "typing" | "stats": tab shown
+  tab = nil, -- "typing" | "lessons" | "stats": tab shown
   last_tab = nil, -- for config.default_tab = "last"
-  views = {}, -- tab -> buffer
+  views = {}, -- view -> buffer: typing, lessons_map, lessons_typing, stats
+  lessons_view = "map", -- view of the Lessons tab: "map" | "typing"
   -- typing sessions (lua/typr/session.lua): the test state of each typing view
   sessions = {},
 
@@ -17,8 +18,8 @@ local M = {
 
   ----------------------- user config -----------------------
   config = {
-    mode = "words", -- words, phrases
-    default_tab = "last", -- tab :Typr opens on: "last" (last used, typing at first) | "typing" | "stats"
+    mode = "words", -- Typing tab: words, phrases
+    default_tab = "last", -- tab :Typr opens on: "last" (last used, typing at first) | "typing" | "lessons" | "stats"
     kblayout = "qwerty",
     wpm_goal = 130,
     numbers = false,

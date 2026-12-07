@@ -37,11 +37,6 @@ return {
   empty_line,
 
   {
-    lines = ui.lessonkeys,
-    name = "lessonkeys",
-  },
-
-  {
     lines = ui.stats,
     name = "stats",
   },

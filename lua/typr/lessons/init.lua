@@ -1,5 +1,6 @@
--- Lesson session controller: which lesson/step is being typed, what happens when a step
--- ends, moving between steps and lessons. The typing itself is typr's normal test.
+-- Lesson controller of the Lessons tab: which lesson/step is being typed, what happens when a
+-- step ends, moving between steps, lessons and the map. Each step is a normal typing test in
+-- the lessons session (lua/typr/session.lua), shown in the tab's typing view.
 
 local M = {}
 
@@ -8,21 +9,29 @@ local curriculum_mod = require "typr.lessons.curriculum"
 local progress = require "typr.lessons.progress"
 local textgen = require "typr.lessons.textgen"
 
--- mode and line count to go back to when leaving lessons mode
-local saved = { mode = "words", linecount = 3 }
-
 local cfg = function()
   return state.config.lessons
 end
 
--- the typing session lessons run in (shared with words / phrases until lessons get their own tab)
-local session = function()
-  return require("typr").typing_session()
+local window = function()
+  return require "typr.window"
 end
 
--- the typing window is open
-local window_open = function()
-  return session().buf ~= nil
+-- the typing session of the Lessons tab, created once and reused each time the window opens
+M.session = function()
+  if not state.sessions.lessons then
+    state.sessions.lessons = require("typr.session").new {
+      name = "lessons",
+      layout = require "typr.lessons.layout",
+      gen_lines = function(sess)
+        return M.gen_lines(sess)
+      end,
+      on_finish = function(sess)
+        M.on_step_finish(sess)
+      end,
+    }
+  end
+  return state.sessions.lessons
 end
 
 -- state.lesson = {
@@ -78,7 +87,7 @@ M.step = function()
   return lesson and lesson.steps[state.lesson.step_i]
 end
 
--- text of the current step; registered as utils.mode_funcs.lessons
+-- text of the current step (the lessons session's gen_lines)
 M.gen_lines = function(sess)
   local s = M.ensure()
   local lesson = M.lesson()
@@ -97,7 +106,7 @@ M.gen_lines = function(sess)
   })
 end
 
--- called by utils.on_finish once the step's stats are computed, before the redraw
+-- the lessons session's on_finish: the step's stats are computed, results not drawn yet
 M.on_step_finish = function(sess)
   local s = state.lesson
   local stats = sess.stats
@@ -141,14 +150,25 @@ end
 -------------------------------- navigation --------------------------------
 
 local function reset_test()
-  require("typr.api").reset_test()
+  M.session():reset()
 end
 
--- start a lesson from its first step
+-- start a lesson from its first step, in the tab's typing view
 M.start = function(id)
   M.ensure()
   M.set_lesson(id)
+  window().show_lessons_view "typing"
   reset_test()
+end
+
+-- back to the lesson map; an unfinished attempt is dropped
+M.back_to_map = function()
+  local s = state.lesson
+  if s then
+    M.set_lesson(s.id)
+  end
+  M.session():reset_vars()
+  window().show_lessons_view "map"
 end
 
 -- <CR>: continue after a step or a lesson
@@ -163,11 +183,15 @@ M.continue = function()
     s.phase = "typing"
     reset_test()
   elseif s.phase == "lesson_done" then
-    if s.outcome.passed then
-      local next_lesson = curriculum_mod.next(s.curriculum, s.id)
-      M.start(next_lesson and next_lesson.id or s.outcome.current)
-    else
+    if not s.outcome.passed then
       M.start(s.id)
+    else
+      local next_lesson = curriculum_mod.next(s.curriculum, s.id)
+      if not next_lesson then
+        M.back_to_map()
+        return
+      end
+      M.start(next_lesson.id)
     end
   else
     return
@@ -193,62 +217,38 @@ M.restart = function()
   reset_test()
 end
 
--------------------------------- mode --------------------------------
+-------------------------------- views --------------------------------
 
-M.active = function()
-  return state.config.mode == "lessons"
+-- create the buffer of the Lessons tab's typing view
+M.create_view = function()
+  local sess = M.session()
+  M.ensure()
+  local buf = sess:create_view()
+
+  local map = function(key, fn)
+    vim.keymap.set("n", key, fn, { buffer = buf })
+  end
+  map("<CR>", M.continue)
+  map("<C-r>", function()
+    sess:place_cursor()
+    M.restart()
+  end)
+  map("<BS>", M.back_to_map)
+  map("L", M.back_to_map)
+
+  sess:user_hooks()
+  return buf
 end
 
-M.enter = function()
-  if M.active() then
-    return
-  end
-
-  saved.mode = state.config.mode
-  saved.linecount = session().linecount
-
-  state.config.mode = "lessons"
-  state.config.numbers = false
-  state.config.symbols = false
-  state.config.random = false
-  state.lesson = nil -- reload progress, start at the current lesson
-
-  if window_open() then
-    reset_test()
-  end
-end
-
-M.leave = function()
-  if not M.active() then
-    return
-  end
-
-  state.config.mode = saved.mode ~= "lessons" and saved.mode or "words"
-  state.lesson = nil
-  session().linecount = saved.linecount
-
-  if window_open() then
-    reset_test()
-  end
-end
-
-M.toggle = function()
-  if M.active() then
-    M.leave()
-  else
-    M.enter()
-  end
-end
-
--- window closed: an unfinished attempt is dropped, next open starts at the current lesson
+-- window closed: an unfinished attempt is dropped, next open starts on the map at the current lesson
 M.on_close = function()
   state.lesson = nil
+  state.lessons_view = "map"
 end
 
--- :TyprLessons: lessons mode in the Typing tab (lessons get their own tab in phase 3)
+-- :TyprLessons
 M.open = function()
-  M.enter()
-  require("typr.window").open "typing"
+  window().open "lessons"
 end
 
 -- forget the progress of the current curriculum
@@ -264,8 +264,9 @@ M.reset_progress = function()
   progress.save(cfg().filepath, data)
 
   state.lesson = nil
-  if window_open() and M.active() then
-    reset_test()
+  state.lessons_view = "map"
+  if window().is_open() and state.tab == "lessons" then
+    window().show "lessons"
   end
 end
 

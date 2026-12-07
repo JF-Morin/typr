@@ -58,10 +58,6 @@ end
 
 -- keys of the lesson's unit learned so far: new keys green, weak keys red (overall accuracy < 90%)
 M.keys = function()
-  if state.config.mode ~= "lessons" then
-    return {}
-  end
-
   lessons().ensure()
   local lesson = lessons().lesson()
   local textgen = require "typr.lessons.textgen"
@@ -180,7 +176,7 @@ M.hints = function()
         key "R",
         label "Retry step",
         key "L",
-        label "Lessons",
+        label "Map",
         key "q",
         label "Quit",
       },
@@ -197,7 +193,7 @@ M.hints = function()
       if next_lesson then
         table.insert(line, label("Next: " .. next_lesson.title))
       else
-        table.insert(line, label "All lessons done!")
+        table.insert(line, label "All lessons done! Back to the map")
       end
     else
       local t = require("typr.lessons.progress").thresholds(state.config.lessons, lessons().lesson().kind)
@@ -206,7 +202,7 @@ M.hints = function()
       table.insert(line, label "Retry")
     end
 
-    vim.list_extend(line, { key "L", label "Lessons", key "q", label "Quit" })
+    vim.list_extend(line, { key "L", label "Map", key "q", label "Quit" })
     return { line }
   end
 
@@ -219,73 +215,11 @@ M.hints = function()
       key "R",
       label "New text",
       key "L",
-      label "Lessons",
-      key "l",
-      label "Leave",
+      label "Map",
       key "q",
       label "Quit",
     },
   }
-end
-
--------------------------------- picker --------------------------------
-
--- entries for the lesson picker: { lesson, unlocked, label }
-M.picker_items = function()
-  local s = lessons().ensure()
-  local progress = require "typr.lessons.progress"
-  local lock = state.config.lessons.lock
-  local items = {}
-
-  for _, lesson in ipairs(s.curriculum.lessons) do
-    local entry = s.cs.lessons[lesson.id]
-    local unlocked = progress.is_unlocked(s.cs, s.curriculum, lesson.id, lock)
-
-    local icon = "  "
-    if lesson.id == s.cs.current then
-      icon = "▶ "
-    elseif entry and entry.passed then
-      icon = "✓ "
-    elseif not unlocked then
-      icon = "🔒"
-    end
-
-    local best = progress.best_stars(s.cs, lesson.id)
-    local stars = best > 0 and M.stars_text(best) or "   "
-
-    table.insert(items, {
-      lesson = lesson,
-      unlocked = unlocked,
-      label = ("%s %s %2d. %s"):format(icon, stars, lesson.index, M.lesson_title(lesson)),
-    })
-  end
-
-  return items
-end
-
-M.pick = function()
-  local items = M.picker_items()
-
-  vim.ui.select(items, {
-    prompt = "Typr lessons",
-    format_item = function(item)
-      return item.label
-    end,
-  }, function(item)
-    if not item then
-      return
-    end
-
-    if not item.unlocked then
-      vim.notify("typr: pass the previous lessons to unlock " .. M.lesson_title(item.lesson), vim.log.levels.WARN)
-      return
-    end
-
-    if require("typr").typing_session().buf and vim.api.nvim_win_is_valid(state.win) then
-      vim.api.nvim_set_current_win(state.win)
-    end
-    lessons().start(item.lesson.id)
-  end)
 end
 
 return M

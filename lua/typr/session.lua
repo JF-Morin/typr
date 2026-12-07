@@ -359,6 +359,55 @@ function Session:handle_test_end()
   end
 end
 
+-- create the session's buffer: a typing view of the typr window (state.h must be set, the
+-- content is centered in it). The caller adds the view's mappings.
+function Session:create_view()
+  local buf = api.nvim_create_buf(false, true)
+  self:set_buf(buf)
+
+  self:gen_default_lines()
+  self:initialize_volt(true)
+
+  volt.run(buf, {
+    custom_empty_lines = function()
+      self:set_emptylines()
+    end,
+  })
+
+  vim.bo[buf].filetype = "typr"
+  vim.bo[buf].ma = true
+
+  self:attach()
+
+  api.nvim_buf_call(buf, function()
+    pcall(function()
+      require("cmp").setup.buffer { enabled = false }
+    end)
+  end)
+
+  local map = function(mode, key, fn)
+    vim.keymap.set(mode, key, fn, { buffer = buf })
+  end
+  map("n", "i", function()
+    self:place_cursor()
+    vim.cmd.startinsert()
+  end)
+  map("n", "o", "")
+  map("i", "<cr>", "")
+
+  return buf
+end
+
+-- user hooks of a typing view, once its mappings are set
+function Session:user_hooks()
+  if state.config.mappings then
+    state.config.mappings(self.buf)
+  end
+  if type(state.config.on_attach) == "function" then
+    state.config.on_attach(self.buf)
+  end
+end
+
 -- follow typing in the session's buffer
 function Session:attach()
   api.nvim_buf_attach(self.buf, false, {
