@@ -10,18 +10,22 @@ require("typr").setup {
 -- helpers callable over rpc
 _G.T = {
   state = require "typr.state",
+  -- the typing window's session (lua/typr/session.lua): default_lines, linecount, words_row, buf...
+  s = function()
+    return require("typr").typing_session()
+  end,
   lessons = require "typr.lessons",
   sizes = function()
     local state = require "typr.state"
     return {
       win = vim.api.nvim_win_get_height(state.win),
       h = state.h,
-      volt = require("volt.state")[state.buf].h,
-      buflines = vim.api.nvim_buf_line_count(state.buf),
+      volt = require("volt.state")[T.s().buf].h,
+      buflines = vim.api.nvim_buf_line_count(T.s().buf),
     }
   end,
   ui = function(section)
-    return vim.inspect(require("typr.ui")[section]())
+    return vim.inspect(require("typr.ui")[section](T.s().buf))
   end,
 }
 
@@ -29,7 +33,7 @@ _G.T = {
 T.stale_extmarks = function()
   local state = require "typr.state"
   local bad = {}
-  for _, m in ipairs(vim.api.nvim_buf_get_extmarks(state.buf, state.ns, 0, -1, {})) do
+  for _, m in ipairs(vim.api.nvim_buf_get_extmarks(T.s().buf, state.ns, 0, -1, {})) do
     if m[1] ~= m[2] + 1 then
       table.insert(bad, m)
     end
@@ -39,7 +43,7 @@ end
 
 T.width = function(section)
   local w = 0
-  for _, line in ipairs(require("typr.ui")[section]()) do
+  for _, line in ipairs(require("typr.ui")[section](T.s().buf)) do
     local lw = 0
     for _, m in ipairs(line) do
       lw = lw + vim.fn.strwidth(m[1])
@@ -62,8 +66,8 @@ end
 T.render = function()
   local state = require "typr.state"
   local out = {}
-  local lines = vim.api.nvim_buf_get_lines(state.buf, 0, -1, false)
-  local marks = vim.api.nvim_buf_get_extmarks(state.buf, state.ns, 0, -1, { details = true })
+  local lines = vim.api.nvim_buf_get_lines(T.s().buf, 0, -1, false)
+  local marks = vim.api.nvim_buf_get_extmarks(T.s().buf, state.ns, 0, -1, { details = true })
   for i, l in ipairs(lines) do
     local cells = vim.fn.split(l .. string.rep(" ", state.w), "\\zs")
     for _, m in ipairs(marks) do

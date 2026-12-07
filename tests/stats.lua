@@ -51,8 +51,7 @@ check("old file: missing field filled from defaults", type(d.activity) == "table
 check("old file: existing values kept", d.wpm.avg == 40 and d.times == 4)
 
 -- 2. full save (normal test)
-state.secs = 30
-state.stats = {
+local test_stats = {
   wpm = 60,
   rawpm = 65,
   accuracy = 95,
@@ -61,7 +60,7 @@ state.stats = {
   char_accuracy = { a = 100, c = 50 },
   char_times = { a = 150, c = 200 },
 }
-su.save()
+su.save(test_stats, 30)
 d = state.data
 check("save: a accuracy weighted by per-key count (80*4+100)/5=84", d.char_accuracy.a == 84, d.char_accuracy.a)
 check("save: new key c takes its first value", d.char_accuracy.c == 50, d.char_accuracy.c)
@@ -77,7 +76,7 @@ check("save: wpm avg (40*4+60)/5=44", d.wpm.avg == 44, d.wpm.avg)
 check("save: wpm_hist appended, length kept", d.wpm_hist[#d.wpm_hist] == 60 and #d.wpm_hist == 10)
 check("save: char_stats summed", d.char_stats.all == 50 and d.char_stats.wrong == 3)
 check("save: activity recorded", d.activity[os.date "%d%m%Y"] == 1)
-check("save: state.stats.char_times reset", next(state.stats.char_times) == nil)
+check("save: stats.char_times reset", next(test_stats.char_times) == nil)
 
 -- 3. key-only save (what lessons will do)
 local before = vim.deepcopy(d)
@@ -116,19 +115,19 @@ check(
 check("missing file: file created", vim.uv.fs_stat(state.config.stats_filepath) ~= nil)
 
 -- 6. char_accuracy includes keys that were always wrong
-local utils = require "typr.utils"
-state.default_lines = { "ab ab" }
-state.ui_lines = { { { "xb xb", "x" } } } -- 'a' never typed correctly
-state.stats.char_accuracy = nil
-utils.char_accuracy()
-local ca = state.stats.char_accuracy
+local sess = require("typr.session").new { name = "test" }
+sess.default_lines = { "ab ab" }
+sess.ui_lines = { { { "xb xb", "x" } } } -- 'a' never typed correctly
+sess:char_accuracy()
+local ca = sess.stats.char_accuracy
 check("char_accuracy: always-wrong key recorded as 0", ca.a == 0, ca)
 check("char_accuracy: correct key 100", ca.b == 100, ca)
 check(
   "char_accuracy: char_stats",
-  state.stats.char_stats.all == 5 and state.stats.char_stats.wrong == 2,
-  state.stats.char_stats
+  sess.stats.char_stats.all == 5 and sess.stats.char_stats.wrong == 2,
+  sess.stats.char_stats
 )
+check("char_accuracy: misses per key", sess.stats.char_misses.a == 2, sess.stats.char_misses)
 
 print(fails == 0 and "ALL PASSED" or (fails .. " FAILED"))
 os.exit(fails == 0 and 0 or 1)

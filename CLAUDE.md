@@ -21,7 +21,9 @@ Branch `feature/UnifiedWindow` replaces the typing and stats windows with one ta
 
 ## Architecture
 
-**Global state singleton** — `lua/typr/state.lua` holds everything: window/buffer handles, layout dimensions (`w`, `h`, `xpad`, `words_row`, `linecount`), the current test (`default_lines` = target text, `ui_lines` = colored virt-text chunks, `stats`), persisted stats (`data`), the lesson session (`lesson`), and user config (`state.config`, merged in `setup()` via `tbl_deep_extend`). Both windows share this module, including `state.win` and `state.h`.
+**Global state singleton** — `lua/typr/state.lua` holds window/buffer handles of the open windows, layout dimensions (`w`, `h`, `xpad`), persisted stats (`data`), the lesson session (`lesson`), the typing sessions (`sessions`) and user config (`state.config`, merged in `setup()` via `tbl_deep_extend`). Both windows still share `state.win` and `state.h` (until the unified window lands).
+
+**Typing sessions** — `lua/typr/session.lua`: everything about one typing test (target text `default_lines`, colored `ui_lines`, `stats`, `secs`, `timer`, `linecount`, `words_row`, `buf`) lives in a session object with methods `reset`, `attach`, `finish`, `gen_default_lines`, `set_emptylines`... Volt calls section renderers with the buffer; they find their session with `session.get(buf)`. The typing window's session is `require("typr").typing_session()`.
 
 **Volt rendering model** — UIs are declared as layouts: lists of `{ name, lines = fn }` sections where each `fn` returns lines of `{text, hl_group}` chunks. `volt.gen_data` (`typr.initialize_volt()`) registers the layout and computes `volt.state[buf].h` as the sum of the sections' line counts; `volt.redraw(buf, "<section name>" | "all")` draws each line as an extmark with `id = row`. Sections may return zero lines.
 - Typing window layout: `lua/typr/ui/layout.lua` (sections `headerbtns`, `words`, `lessonkeys`, `stats`, `mappings`) with renderers in `ui/init.lua`. `words_row` (where the text starts) is fixed at 4, so the header must stay one line inside its border.
@@ -29,10 +31,10 @@ Branch `feature/UnifiedWindow` replaces the typing and stats windows with one ta
 - `utils.set_emptylines()` rewrites every buffer line and clears typr's extmark namespace; callers must redraw everything after it.
 - Stats window layout: `lua/typr/stats/layout.lua`, with `vertical` (tabs: Dashboard / Keystrokes / History, keys `D`/`K`/`H`) and `horizontal` (two panes side by side, cycled with `<C-t>`) variants; `winlayout = "responsive"` picks based on screen width.
 
-**Typing test flow** (`init.lua` → `utils.lua`):
-1. `utils.gen_default_lines()` calls `M.mode_funcs[state.config.mode]` (`words`, `phrases` or `lessons`) to produce `state.linecount` target lines that fit `w_with_pad`. Non-final lines end with a space.
-2. The user types into real buffer lines starting at `state.words_row`; target text is drawn as extmark virt_text over them. `nvim_buf_attach` `on_lines` diffs typed vs. target (`gen_lines_diff`, hl `Added`/`Removed`/`commentfg`), records per-key timing in `stats.char_times`, and calls `handle_test_end` to advance lines.
-3. On the last char, `on_finish` computes accuracy, WPM, per-char accuracy/times/misses, grows the window by 2 rows to show results, and saves. In lessons mode it calls `lessons.on_step_finish()` **before** the redraw instead of `stats.utils.save()`.
+**Typing test flow** (`session.lua`, text from `utils.lua`):
+1. `Session:gen_default_lines()` calls the session's `gen_lines` (typing window: `utils.mode_funcs[state.config.mode]`, i.e. `words`, `phrases` or `lessons`) to produce `linecount` target lines that fit `w_with_pad`. Non-final lines end with a space.
+2. The user types into real buffer lines starting at `words_row` (read from the layout's `words` section); target text is drawn as extmark virt_text over them. `nvim_buf_attach` `on_lines` (`Session:attach`) diffs typed vs. target (`utils.gen_lines_diff`), records per-key timing in `stats.char_times` (not for the first key), and calls `handle_test_end` to advance lines.
+3. On the last char, `Session:finish()` computes accuracy, WPM, per-char accuracy/times/misses, grows the window by 2 rows, then calls the session's `on_finish` (before the redraw; lessons step results) and `after_finish` (after it; `stats.utils.save(stats, secs)` for words/phrases).
 
 **Lessons** (`lua/typr/lessons/`, spec in `docs/key-by-key-lessons.md` — keep it in sync with design changes):
 - `curriculum.lua` — pure: config (`lessons.order`, `kblayout`, `lessons.units`) → units → lessons with `new_keys` and cumulative `allowed` keys. Progress is keyed by `curriculum.key` (`layout:<name>`, `frequency:any`, `custom:...`).

@@ -2,7 +2,6 @@ local M = {}
 local state = require "typr.state"
 local words = require "typr.constants.words"
 local phrases = require "typr.constants.phrases"
-local volt = require "volt"
 
 local symbols = {
   "!",
@@ -74,11 +73,11 @@ M.gen_word = function()
   return word
 end
 
-M.words_to_lines = function()
+M.words_to_lines = function(session)
   local lines = {}
   local maxw = state.w_with_pad
 
-  for i = 1, state.linecount do
+  for i = 1, session.linecount do
     local lineWords = {}
     local lineLength = 0
 
@@ -92,7 +91,7 @@ M.words_to_lines = function()
     end
 
     local str = table.concat(lineWords, " ")
-    if i < state.linecount then
+    if i < session.linecount then
       str = str .. " "
     end
     table.insert(lines, str)
@@ -101,20 +100,20 @@ M.words_to_lines = function()
   return lines
 end
 
-M.phrases_to_lines = function()
+M.phrases_to_lines = function(session)
   local data = state.config.phrases or phrases
   local maxw = state.w_with_pad
   local datalen = #data
   local phrase = data[math.random(1, datalen)]
   local lines = { "" }
 
-  while state.linecount >= #lines do
+  while session.linecount >= #lines do
     for _, v in ipairs(vim.split(phrase, " ")) do
       local arrlen = #lines
       local lastline_len = #lines[arrlen]
 
       if lastline_len + #v + 2 > maxw then
-        local space =  arrlen == state.linecount and "" or " "
+        local space =  arrlen == session.linecount and "" or " "
         lines[arrlen] = lines[arrlen] .. space
         table.insert(lines, v)
       else
@@ -126,33 +125,16 @@ M.phrases_to_lines = function()
     phrase = data[math.random(1, datalen)]
   end
 
-  return vim.list_slice(lines, 1, state.linecount)
+  return vim.list_slice(lines, 1, session.linecount)
 end
 
 M.mode_funcs = {
   words = M.words_to_lines,
   phrases = M.phrases_to_lines,
-  lessons = function()
-    return require("typr.lessons").gen_lines()
+  lessons = function(session)
+    return require("typr.lessons").gen_lines(session)
   end,
 }
-
-M.gen_default_lines = function()
-  state.default_lines = M.mode_funcs[state.config.mode]()
-
-  local ui_lines = {}
-
-  for _, v in ipairs(state.default_lines) do
-    local line = {}
-    for word in string.gmatch(v, "%S+") do
-      table.insert(line, { word .. " ", "commentfg" })
-    end
-
-    table.insert(ui_lines, line)
-  end
-
-  state.ui_lines = ui_lines
-end
 
 M.gen_lines_diff = function(line, userline)
   local result = {}
@@ -181,199 +163,6 @@ M.gen_lines_diff = function(line, userline)
   table.insert(result, { line:sub(#userline + 1), "commentfg" })
 
   return result
-end
-
-M.count_correct_words = function()
-  local count = 0
-  local unmatched_count = 0
-  local curchar_count = 0
-  local total_char_count = 0
-  local userlines = {}
-
-  for _, line in ipairs(state.ui_lines) do
-    userlines = vim.list_extend(userlines, line)
-  end
-
-  for _, v in ipairs(userlines) do
-    local wordslen = #vim.split(v[1], " ")
-
-    if v[2] == "Added" then
-      count = count + wordslen
-      curchar_count = curchar_count + #v[1]
-    elseif v[2] == "Removed" and v[1] ~= " " and v[1] ~= "" then
-      unmatched_count = unmatched_count + wordslen
-    end
-
-    total_char_count = total_char_count + #v[1]
-  end
-
-  local total_words = count + unmatched_count
-  state.stats.correct_word_ratio = count .. " / " .. total_words
-  state.stats.word_stats = { all = total_words, wrong = unmatched_count }
-  state.stats.wpm = math.floor(((curchar_count / 5) / state.secs) * 60)
-  state.stats.rawpm = math.floor(((total_char_count / 5) / state.secs) * 60)
-end
-
-M.get_accuracy = function()
-  local lines = state.ui_lines
-  local mystr = ""
-
-  for _, line in ipairs(lines) do
-    for _, val in ipairs(line) do
-      if val[2] == "Added" then
-        mystr = mystr .. val[1]
-      end
-    end
-  end
-
-  local mystrlen = #mystr
-  local total_char_count = #table.concat(state.default_lines)
-  local accuracy = (mystrlen / total_char_count) * 100
-
-  state.stats.accuracy = math.floor(accuracy)
-  state.stats.total_char_count = total_char_count
-  state.stats.typed_char_count = mystrlen
-end
-
-M.char_accuracy = function()
-  local userlines = vim.tbl_map(function(line)
-    local userwords = vim.tbl_map(function(v)
-      return v[1]
-    end, line)
-
-    local userstrs = table.concat(userwords, "")
-
-    return vim.split(userstrs, "")
-  end, state.ui_lines)
-
-  local default_lines = vim.tbl_map(function(line)
-    return vim.split(line, "")
-  end, state.default_lines)
-
-  local wrongchars = {}
-  local wrongchars_count = 0
-  local totalchars_count = 0
-  local rightchars = {}
-  local result = {}
-
-  for i, line in ipairs(default_lines) do
-    for j, char in ipairs(line) do
-      totalchars_count = totalchars_count + 1
-      if userlines[i][j] == char then
-        rightchars[char] = (rightchars[char] or 0) + 1
-      else
-        wrongchars[char] = (wrongchars[char] or 0) + 1
-        wrongchars_count = wrongchars_count + 1
-      end
-    end
-  end
-
-  state.stats.char_stats = { all = totalchars_count, wrong = wrongchars_count }
-  state.stats.char_misses = wrongchars
-
-  -- include chars that were never typed correctly, otherwise they would not be recorded at all
-  for key in pairs(vim.tbl_extend("force", {}, rightchars, wrongchars)) do
-    local right = rightchars[key] or 0
-    local sum = (wrongchars[key] or 0) + right
-    result[key] = math.floor((right / sum) * 100)
-  end
-
-  state.stats.char_accuracy = result
-end
-
-M.char_times_calc = function()
-  local t = state.stats.char_times
-
-  local chars = {}
-  local pressed = {}
-
-  for _, v in ipairs(t) do
-    if v[1] ~= "" and v[1] ~= " " then
-      chars[v[1]] = (chars[v[1]] or 0) + v[2]
-      pressed[v[1]] = (pressed[v[1]] or 0) + 1
-    end
-  end
-
-  for k, v in pairs(chars) do
-    chars[k] = v / pressed[k]
-  end
-
-  state.stats.char_times = chars
-end
-
-M.start_timer = function()
-  state.timer:start(
-    0,
-    1000,
-    vim.schedule_wrap(function()
-      state.secs = state.secs + 1
-      volt.redraw(state.buf, "stats")
-    end)
-  )
-end
-
-M.set_emptylines = function()
-  local maxline = (state.linecount + state.words_row)
-  state.words_row_end = maxline
-
-  local lines = {}
-
-  for i = 1, state.h do
-    local str = (i > state.words_row and i <= maxline) and "" or string.rep(" ", state.w_with_pad)
-    table.insert(lines, str)
-  end
-
-  vim.api.nvim_buf_set_lines(state.buf, 0, -1, false, lines)
-
-  -- replacing the lines moves the extmarks of rows that no longer exist onto the last row,
-  -- where they would be drawn over the new content; every caller redraws everything next
-  vim.api.nvim_buf_clear_namespace(state.buf, state.ns, 0, -1)
-end
-
-M.on_finish = function()
-  state.timer:stop()
-  vim.cmd.stopinsert()
-
-  state.h = state.h + 2
-  vim.api.nvim_win_set_height(state.win, state.h)
-
-  vim.schedule(function()
-    M.get_accuracy()
-    M.count_correct_words()
-    M.char_accuracy()
-    M.char_times_calc()
-
-    -- lessons save only per key stats, and must update before the results are drawn
-    local lessons_mode = state.config.mode == "lessons"
-    if lessons_mode then
-      require("typr.lessons").on_step_finish()
-    end
-
-    M.set_emptylines()
-    require("typr").initialize_volt()
-    volt.redraw(state.buf, "all")
-
-    if not lessons_mode then
-      require("typr.stats.utils").save()
-    end
-  end)
-end
-
-M.handle_test_end = function()
-  local pos = vim.api.nvim_win_get_cursor(state.win)
-  local curline_endcol = #state.default_lines[pos[1] - state.words_row]
-  local cur_col = pos[2] - 1
-
-  if cur_col == curline_endcol then
-    if state.words_row_end == pos[1] then
-      M.on_finish()
-      return
-    end
-
-    vim.schedule(function()
-      vim.api.nvim_win_set_cursor(state.win, { pos[1] + 1, state.xpad })
-    end)
-  end
 end
 
 return M

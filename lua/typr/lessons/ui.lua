@@ -281,7 +281,7 @@ M.pick = function()
       return
     end
 
-    if state.buf and vim.api.nvim_win_is_valid(state.win) then
+    if require("typr").typing_session().buf and vim.api.nvim_win_is_valid(state.win) then
       vim.api.nvim_set_current_win(state.win)
     end
     lessons().start(item.lesson.id)

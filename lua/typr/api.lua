@@ -1,27 +1,19 @@
 local M = {}
 local volt = require "volt"
 local state = require "typr.state"
-local utils = require "typr.utils"
-local voltstate = require "volt.state"
 
 local lessons_mode = function()
   return state.config.mode == "lessons"
 end
 
--- Start a new test in the open window: new text, timer and stats reset, window resized to the
--- current line count (lessons set it per step). The height is read back from volt, which sums
--- the line counts of the layout sections, so it is right whether or not a test just finished.
+-- the typing window's session (lua/typr/session.lua)
+local session = function()
+  return require("typr").typing_session()
+end
+
+-- start a new test in the open window, see Session:reset()
 M.reset_test = function()
-  state.reset_vars()
-  utils.gen_default_lines()
-
-  require("typr").initialize_volt()
-  state.h = voltstate[state.buf].h
-
-  utils.set_emptylines()
-  vim.api.nvim_win_set_height(state.win, state.h)
-  volt.redraw(state.buf, "all")
-  vim.api.nvim_win_set_cursor(state.win, { state.words_row + 1, state.xpad })
+  session():reset()
 end
 
 M.toggle_lessons = function()
@@ -29,10 +21,11 @@ M.toggle_lessons = function()
 end
 
 M.redraw_words_header = function(mode)
+  local s = session()
   state.config.mode = mode or "words"
-  volt.redraw(state.buf, "headerbtns")
-  utils.gen_default_lines()
-  volt.redraw(state.buf, "words")
+  volt.redraw(s.buf, "headerbtns")
+  s:gen_default_lines()
+  volt.redraw(s.buf, "words")
 end
 
 -- symbols / numbers / random only apply to words mode
@@ -84,16 +77,17 @@ M.set_linecount = function(x)
     return
   end
 
-  local diff = x - state.linecount
-  state.linecount = x
+  local s = session()
+  local diff = x - s.linecount
+  s.linecount = x
   state.h = state.h + diff
-  utils.gen_default_lines()
-  utils.set_emptylines()
+  s:gen_default_lines()
+  s:set_emptylines()
   vim.api.nvim_win_set_height(state.win, state.h)
 
-  require("typr").initialize_volt()
+  s:initialize_volt()
 
-  volt.redraw(state.buf, "all")
+  volt.redraw(s.buf, "all")
 end
 
 M.restart = function()
@@ -102,18 +96,19 @@ M.restart = function()
     return
   end
 
-  if state.stats.rawpm == 0 then
+  local s = session()
+  if s.stats.rawpm == 0 then
     return
   end
 
-  state.reset_vars()
+  s:reset_vars()
 
   state.h = state.h - 2
   vim.api.nvim_win_set_height(state.win, state.h)
-  utils.set_emptylines()
-  utils.gen_default_lines()
-  require("typr").initialize_volt()
-  volt.redraw(state.buf, "all")
+  s:set_emptylines()
+  s:gen_default_lines()
+  s:initialize_volt()
+  volt.redraw(s.buf, "all")
 end
 
 return M

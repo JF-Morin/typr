@@ -108,8 +108,8 @@ M.save_key_stats = function(stats)
   }
 end
 
--- Test-level results: wpm, accuracy, histories, activity.
-M.save_test_stats = function(stats)
+-- Test-level results: wpm, accuracy, histories, activity. secs: duration of the test
+M.save_test_stats = function(stats, secs)
   local tmp = state.data
 
   tmp.times = tmp.times + 1
@@ -146,7 +146,7 @@ M.save_test_stats = function(stats)
   tmp.accuracy = ((tmp.accuracy * oldtimes) + stats.accuracy) / times
   tmp.accuracy = math.floor(tmp.accuracy)
 
-  tmp.total_secs = tmp.total_secs + state.secs
+  tmp.total_secs = tmp.total_secs + secs
 
   tmp.word_stats = {
     all = tmp.word_stats.all + stats.word_stats.all,
@@ -157,7 +157,7 @@ M.save_test_stats = function(stats)
     wpm = stats.wpm,
     rawpm = stats.rawpm,
     accuracy = stats.accuracy,
-    time = state.secs,
+    time = secs,
   })
 
   table.remove(tmp.test_history, 1)
@@ -166,13 +166,12 @@ M.save_test_stats = function(stats)
   tmp.activity[date] = (tmp.activity[date] or 0) + 1
 end
 
-M.save = function()
-  local stats = state.stats
-
+-- save a finished test (stats and duration of a typing session)
+M.save = function(stats, secs)
   M.save_key_stats(stats)
-  M.save_test_stats(stats)
+  M.save_test_stats(stats, secs)
 
-  state.stats.char_times = {}
+  stats.char_times = {}
   M.save_str_tofile(state.data)
 end
 

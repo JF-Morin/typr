@@ -67,8 +67,8 @@ local function type_test(wrong)
   to_normal()
   input "i"
   wait [[vim.api.nvim_get_mode().mode == "i"]]
-  local lines = q "T.state.default_lines"
-  local words_row = q "T.state.words_row"
+  local lines = q "T.s().default_lines"
+  local words_row = q "T.s().words_row"
   for i, line in ipairs(lines) do
     local text = wrong and line:gsub("%S", "x") or line
     -- one key at a time, like a person: nvim inserts queued keys as one change otherwise
@@ -76,7 +76,7 @@ local function type_test(wrong)
     for j = 1, #text do
       local c = text:sub(j, j)
       input(c == "<" and "<lt>" or c)
-      wait(("#vim.api.nvim_buf_get_lines(T.state.buf, %d, %d, false)[1] >= %d"):format(row - 1, row, 2 + j))
+      wait(("#vim.api.nvim_buf_get_lines(T.s().buf, %d, %d, false)[1] >= %d"):format(row - 1, row, 2 + j))
     end
     if i < #lines then
       check(
@@ -94,11 +94,11 @@ end
 
 -------------------------------------------------------------------- open
 q "vim.cmd 'TyprLessons'"
-check(":TyprLessons opens the window in lessons mode", q "T.state.buf ~= nil and T.state.config.mode == 'lessons'")
+check(":TyprLessons opens the window in lessons mode", q "T.s().buf ~= nil and T.state.config.mode == 'lessons'")
 check("starts at letters-1 drill", q "T.state.lesson.id == 'letters-1' and T.lessons.step() == 'drill'")
 check(
   "drill: 1 line of f/j only",
-  q "#T.state.default_lines == 1 and not table.concat(T.state.default_lines):find('[^fj ]')"
+  q "#T.s().default_lines == 1 and not table.concat(T.s().default_lines):find('[^fj ]')"
 )
 sizes_ok "open"
 local hdr = q "T.ui('headerbtns')"
@@ -110,7 +110,7 @@ check("header: lesson, unit, step", hdr:find "Lesson 1/36" and hdr:find "Home ro
 -------------------------------------------------------------------- pass a lesson
 local steps = {}
 for n = 1, 4 do
-  table.insert(steps, q "T.lessons.step()" .. ":" .. q "T.state.linecount")
+  table.insert(steps, q "T.lessons.step()" .. ":" .. q "T.s().linecount")
   check("step " .. n .. " finishes", type_step(false))
   if n < 4 then
     check("step " .. n .. ": step_done", q "T.state.lesson.phase" == "step_done")
@@ -174,11 +174,11 @@ sizes_ok "retry lesson"
 
 -------------------------------------------------------------------- ctrl-r
 to_normal()
-local before = q "table.concat(T.state.default_lines)"
+local before = q "table.concat(T.s().default_lines)"
 input "<C-r>"
 check(
   "ctrl-r while typing: new text, same step",
-  wait "T.state.lesson.step_i == 1" and q "table.concat(T.state.default_lines)" ~= before
+  wait "T.state.lesson.step_i == 1" and q "table.concat(T.s().default_lines)" ~= before
 )
 type_step(false)
 check("step 1 done", q "T.state.lesson.phase == 'step_done' and #T.state.lesson.results == 1")
@@ -197,17 +197,17 @@ input "9"
 vim.wait(100)
 check(
   "s and 9 ignored in lessons mode",
-  q "T.state.config.symbols == false and T.state.linecount == 1 and T.state.config.mode == 'lessons'"
+  q "T.state.config.symbols == false and T.s().linecount == 1 and T.state.config.mode == 'lessons'"
 )
 input "l"
 check(
   "l -> words mode, 2 lines",
-  wait "T.state.config.mode == 'words' and T.state.linecount == 2 and T.state.lesson == nil"
+  wait "T.state.config.mode == 'words' and T.s().linecount == 2 and T.state.lesson == nil"
 )
 sizes_ok "words mode"
 check("words header has Lessons button", q("T.ui('headerbtns')"):find "Lessons" ~= nil)
 input "6"
-check("lines buttons work again", wait "T.state.linecount == 6")
+check("lines buttons work again", wait "T.s().linecount == 6")
 sizes_ok "6 lines"
 input "l"
 check(
@@ -218,7 +218,7 @@ sizes_ok "back in lessons"
 input "p"
 check(
   "p from lessons -> phrases, 6 lines restored",
-  wait "T.state.config.mode == 'phrases' and T.state.lesson == nil and T.state.linecount == 6"
+  wait "T.state.config.mode == 'phrases' and T.state.lesson == nil and T.s().linecount == 6"
 )
 input "p"
 check("p again -> words", wait "T.state.config.mode == 'words'")
@@ -226,6 +226,10 @@ check("p again -> words", wait "T.state.config.mode == 'words'")
 -- a normal test still saves full stats
 type_test(false)
 check("words test saves test level stats", wait "T.state.data.times == 1")
+-- the first key of a test has no previous key: it must not be timed from 0 (= since nvim started)
+local slowest =
+  q "(function() local m = 0 for _, v in pairs(T.state.data.char_times) do m = math.max(m, v) end return m end)()"
+check("per-key times are plausible (first key not timed from 0)", slowest < 5000, slowest)
 
 -------------------------------------------------------------------- picker
 input "l"
@@ -259,11 +263,11 @@ sizes_ok "left lessons (layout shrank)"
 -------------------------------------------------------------------- close / reopen
 to_normal()
 input "q"
-check("closed, attempt dropped", wait "T.state.buf == nil and T.state.lesson == nil")
+check("closed, attempt dropped", wait "T.s().buf == nil and T.state.lesson == nil")
 q "vim.cmd 'TyprLessons'"
 check(
   "reopen in lessons mode at letters-2 step 1",
-  q "T.state.buf ~= nil and T.state.lesson.id == 'letters-2' and T.state.lesson.step_i == 1"
+  q "T.s().buf ~= nil and T.state.lesson.id == 'letters-2' and T.state.lesson.step_i == 1"
 )
 sizes_ok "reopen"
 

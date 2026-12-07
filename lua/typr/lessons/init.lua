@@ -15,6 +15,16 @@ local cfg = function()
   return state.config.lessons
 end
 
+-- the typing session lessons run in (shared with words / phrases until lessons get their own tab)
+local session = function()
+  return require("typr").typing_session()
+end
+
+-- the typing window is open
+local window_open = function()
+  return session().buf ~= nil
+end
+
 -- state.lesson = {
 --   data, curriculum, cs,     -- progress file, curriculum, this curriculum's progress
 --   id, step_i,               -- lesson and step being typed
@@ -69,16 +79,16 @@ M.step = function()
 end
 
 -- text of the current step; registered as utils.mode_funcs.lessons
-M.gen_lines = function()
+M.gen_lines = function(sess)
   local s = M.ensure()
   local lesson = M.lesson()
   local step = M.step()
   local entry = s.cs.lessons[s.id] or {}
 
-  state.linecount = cfg().lines[step] or 2
+  sess.linecount = cfg().lines[step] or 2
 
   return textgen.generate(lesson, step, {
-    lines = state.linecount,
+    lines = sess.linecount,
     width = state.w_with_pad,
     adaptive = cfg().adaptive,
     key_misses = entry.key_misses,
@@ -88,9 +98,9 @@ M.gen_lines = function()
 end
 
 -- called by utils.on_finish once the step's stats are computed, before the redraw
-M.on_step_finish = function()
+M.on_step_finish = function(sess)
   local s = state.lesson
-  local stats = state.stats
+  local stats = sess.stats
   local lesson = M.lesson()
 
   local misses = {}
@@ -103,7 +113,7 @@ M.on_step_finish = function()
   table.insert(s.results, {
     correct = stats.typed_char_count,
     total = stats.total_char_count,
-    secs = state.secs,
+    secs = sess.secs,
     misses = misses,
   })
 
@@ -195,7 +205,7 @@ M.enter = function()
   end
 
   saved.mode = state.config.mode
-  saved.linecount = state.linecount
+  saved.linecount = session().linecount
 
   state.config.mode = "lessons"
   state.config.numbers = false
@@ -203,7 +213,7 @@ M.enter = function()
   state.config.random = false
   state.lesson = nil -- reload progress, start at the current lesson
 
-  if state.buf then
+  if window_open() then
     reset_test()
   end
 end
@@ -215,9 +225,9 @@ M.leave = function()
 
   state.config.mode = saved.mode ~= "lessons" and saved.mode or "words"
   state.lesson = nil
-  state.linecount = saved.linecount
+  session().linecount = saved.linecount
 
-  if state.buf then
+  if window_open() then
     reset_test()
   end
 end
@@ -238,7 +248,7 @@ end
 -- :TyprLessons
 M.open = function()
   M.enter()
-  if not state.buf then
+  if not window_open() then
     require("typr").open()
   end
 end
@@ -256,7 +266,7 @@ M.reset_progress = function()
   progress.save(cfg().filepath, data)
 
   state.lesson = nil
-  if state.buf and M.active() then
+  if window_open() and M.active() then
     reset_test()
   end
 end

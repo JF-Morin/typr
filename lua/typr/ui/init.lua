@@ -1,17 +1,20 @@
 local M = {}
 local state = require "typr.state"
 local voltui = require "volt.ui"
+local session = require "typr.session"
 
 local config_mode = function()
   return state.config.mode
 end
 
-M.words = function()
-  return state.ui_lines
+-- section renderers are called by volt with the buffer; each finds its typing session
+M.words = function(buf)
+  return session.get(buf).ui_lines
 end
 
-M.headerbtns = function()
+M.headerbtns = function(buf)
   local config = state.config
+  local linecount = session.get(buf).linecount
 
   local line = config.mode == "lessons" and require("typr.lessons.ui").header() or {
     { " Symbols ", config.symbols and "exgreen" or "normal" },
@@ -21,9 +24,9 @@ M.headerbtns = function()
     { " 󰌌 Lessons ", "normal" },
     { "_pad_" },
     { "Lines ", "exred" },
-    { " 3 *", state.linecount == 3 and "" or "commentfg" },
-    { " 6 *", state.linecount == 6 and "" or "commentfg" },
-    { " 9", state.linecount == 9 and "" or "commentfg" },
+    { " 3 *", linecount == 3 and "" or "commentfg" },
+    { " 6 *", linecount == 6 and "" or "commentfg" },
+    { " 9", linecount == 9 and "" or "commentfg" },
   }
 
   -- 4 = border charw+pad 2 and 2 on both sides
@@ -32,16 +35,17 @@ M.headerbtns = function()
   return lines
 end
 
-M.stats = function()
-  local stats = state.stats
+M.stats = function(buf)
+  local s = session.get(buf)
+  local stats = s.stats
 
-  if state.secs == 0 then
+  if s.secs == 0 then
     return { {}, {} }
   end
 
   if stats.rawpm == 0 then
     return {
-      { { string.rep(" ", (state.w_with_pad / 2) - 3) }, { "  " .. state.secs .. "s  " } },
+      { { string.rep(" ", (state.w_with_pad / 2) - 3) }, { "  " .. s.secs .. "s  " } },
     }
   end
 
@@ -57,7 +61,7 @@ M.stats = function()
     { "  Words : " .. stats.correct_word_ratio },
     { "    Accuracy: " .. stats.accuracy .. "%" },
     { "_pad_" },
-    { "    " .. state.secs .. "s  " },
+    { "    " .. s.secs .. "s  " },
     { " WPM ", "pmenusel" },
     { " " .. stats.wpm .. " ", "visual" },
   }

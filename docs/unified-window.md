@@ -297,7 +297,9 @@ Everything else unchanged, including `config.lessons`.
 
 ## 8. Implementation phases
 
-1. **Sessions**: move the typing engine into `session.lua` with one session for the current window. No visible change; existing e2e test passes (adjusted to the new state paths).
+1. ✅ **Sessions**: move the typing engine into `session.lua` with one session for the current window. No visible change; existing e2e test passes (adjusted to the new state paths).
+   - Done: `lua/typr/session.lua` (`session.new`, `Session:reset/attach/finish/...`, `session.get(buf)`); one session (`require("typr").typing_session()`, kept in `state.sessions.typing` across window open/close so the line count survives) shared by words / phrases / lessons until phase 3. `words_row` is now read from the layout. `stats.utils.save(stats, secs)` takes the test instead of reading globals.
+   - Also fixed: the first key of every test was timed from `lasttime = 0` (time since Neovim started) and added to that key's average speed; the first key is now not timed.
 2. **Window shell**: `window.lua`, winbar tab bar, view buffers for Typing and Stats in one fixed-size window, `<Tab>`/`<S-Tab>`, `default_tab`, commands, `VimResized`, typing view centering. Stats vertical-only, `m` for months, horizontal layout removed.
 3. **Lessons tab**: lessons move out of the Typing tab into their own session/buffer; map view; `<BS>`/`L` back to the map; remove `l`, the Lessons button and the `vim.ui.select` picker.
 4. **Pause / resume** on view switches.
