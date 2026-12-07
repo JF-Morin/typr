@@ -50,13 +50,13 @@ local function to_normal()
   end
 end
 
+-- the window has a fixed size: tab bar + state.h text rows, whatever happens in it
+local fixed_height
 local function sizes_ok(label)
   local s = q "T.sizes()"
-  check(
-    label .. ": window height = state.h = volt height = buffer lines",
-    s.win == s.h and s.h == s.volt and s.h == s.buflines,
-    s
-  )
+  fixed_height = fixed_height or s.win
+  check(label .. ": window height fixed (tab bar + text rows)", s.win == fixed_height and s.win == s.h + 1, s)
+  check(label .. ": buffer rows = max(window rows, content)", s.buflines == math.max(s.h, s.volt), s)
   local stale = q "T.stale_extmarks()"
   check(label .. ": no stale extmarks", #stale == 0, stale)
   check(label .. ": bottom row fits", q "T.width('mappings')" <= q "T.state.w_with_pad", q "T.width('mappings')")
@@ -260,8 +260,106 @@ check(
 )
 sizes_ok "left lessons (layout shrank)"
 
--------------------------------------------------------------------- close / reopen
+-------------------------------------------------------------------- one window, tabs
+check("one typr window (+ dim backdrop)", q "T.floats()" == 2, q "T.floats()")
+check(
+  "tab bar shows Typing active",
+  q "T.state.tab" == "typing" and q("vim.wo[T.state.win].winbar"):find "TyprTabActive# 󰌌 Typing" ~= nil
+)
 to_normal()
+input "<Tab>"
+check(
+  "<Tab> -> Stats in the same window",
+  wait "T.shown() == 'stats'" and q "T.state.tab" == "stats" and q "T.floats()" == 2
+)
+check("tab bar shows Stats active", q("vim.wo[T.state.win].winbar"):find "TyprTabActive# 󰄨 Stats" ~= nil)
+check("window height unchanged on Stats", q "vim.api.nvim_win_get_height(T.state.win)" == fixed_height)
+input "K"
+check("K -> Keystrokes sub-tab", wait "T.state.stats_view.tab == 'Keystrokes'")
+input "m"
+check("m toggles the activity months", wait "T.state.stats_view.months_toggled == true")
+input "m"
+input "<S-Tab>"
+check("<S-Tab> -> back to Typing", wait "T.shown() == 'typing'")
+input "<C-t>"
+check("<C-t> -> next tab (not volt's buffer cycling)", wait "T.shown() == 'stats'")
+q "vim.cmd 'Typr'"
+check(
+  ":Typr while open: default_tab = last -> stays on Stats, no second window",
+  q "T.shown()" == "stats" and q "T.floats()" == 2
+)
+q "vim.cmd 'TyprLessons'"
+check(
+  ":TyprLessons while open -> Typing tab in lessons mode",
+  q "T.shown()" == "typing" and q "T.state.config.mode" == "lessons"
+)
+q "vim.cmd 'TyprStats'"
+check(":TyprStats while open -> Stats", q "T.shown()" == "stats")
+q "vim.cmd 'Typr'"
+check("results in the centered layout: text doesn't move when results show", q "T.s().pad" >= 0)
+
+-- typing view: the text stays at the same row when the results appear
+q "require('typr.window').show('typing')"
+q "require('typr.lessons').leave()"
+local row_before = q "T.s().words_row"
+type_test(false)
+check("results shown", wait "T.s().finished == true and T.s().stats.rawpm > 0")
+check(
+  "text row unchanged after the results appear",
+  q "T.s().words_row" == row_before,
+  { row_before, q "T.s().words_row" }
+)
+sizes_ok "results in fixed window"
+
+-- terminal resize: window follows, a test not started is re-centered
+q "require('typr.api').restart()"
+q "(function() vim.o.lines = 30; vim.api.nvim_exec_autocmds('VimResized', {}) end)()"
+check(
+  "resize: shorter window",
+  wait "vim.api.nvim_win_get_height(T.state.win) == 25",
+  q "vim.api.nvim_win_get_height(T.state.win)"
+)
+check(
+  "resize: content re-centered",
+  q "T.s().pad" < 11 and q "T.sizes().buflines" == math.max(q "T.state.h", q "T.sizes().volt"),
+  q "T.s().pad"
+)
+fixed_height = nil
+sizes_ok "after resize"
+q "(function() vim.o.lines = 40; vim.api.nvim_exec_autocmds('VimResized', {}) end)()"
+check("resize back", wait "vim.api.nvim_win_get_height(T.state.win) == 35")
+fixed_height = nil
+sizes_ok "resized back"
+
+-- :q on the window closes everything
+q "vim.cmd 'close'"
+check(
+  ":close -> all closed (window, backdrop, views)",
+  wait "T.floats() == 0 and next(T.state.views) == nil and T.s().buf == nil"
+)
+q "vim.cmd 'Typr'"
+check("default_tab = last: reopens on Typing (last shown)", q "T.shown()" == "typing")
+input "<Tab>"
+wait "T.shown() == 'stats'"
+input "q"
+check("q closes from Stats", wait "T.floats() == 0")
+q "vim.cmd 'Typr'"
+check("default_tab = last: reopens on Stats", q "T.shown()" == "stats")
+input "q"
+wait "T.floats() == 0"
+q "(function() T.state.config.default_tab = 'typing' end)()"
+q "vim.cmd 'Typr'"
+check("default_tab = typing", q "T.shown()" == "typing")
+input "q"
+wait "T.floats() == 0"
+q "(function() T.state.config.default_tab = 'last' end)()"
+fixed_height = nil
+
+-------------------------------------------------------------------- close / reopen
+q "vim.cmd 'TyprLessons'"
+check("TyprLessons opens on the current lesson", q "T.shown()" == "typing" and q "T.state.lesson.id" == "letters-2")
+type_step(false)
+check("a step done", q "T.state.lesson.phase" == "step_done")
 input "q"
 check("closed, attempt dropped", wait "T.s().buf == nil and T.state.lesson == nil")
 q "vim.cmd 'TyprLessons'"

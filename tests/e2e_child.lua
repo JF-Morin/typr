@@ -24,6 +24,20 @@ _G.T = {
       buflines = vim.api.nvim_buf_line_count(T.s().buf),
     }
   end,
+  -- floating windows open (the typr window + its dim backdrop)
+  floats = function()
+    return #vim.tbl_filter(function(w)
+      return vim.api.nvim_win_get_config(w).relative ~= ""
+    end, vim.api.nvim_list_wins())
+  end,
+  shown = function()
+    local state = require "typr.state"
+    for tab, buf in pairs(state.views) do
+      if vim.api.nvim_win_get_buf(state.win) == buf then
+        return tab
+      end
+    end
+  end,
   ui = function(section)
     return vim.inspect(require("typr.ui")[section](T.s().buf))
   end,

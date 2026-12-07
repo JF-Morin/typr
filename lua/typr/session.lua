@@ -1,6 +1,6 @@
 -- A typing session: one typing test shown in one buffer. Holds everything about the test
 -- (target text, what was typed, timer, stats) so several tests can exist at the same time.
--- The window is still global (state.win / state.h).
+-- The buffer is a view of the typr window (state.win), which has a fixed height (state.h).
 
 local M = {}
 
@@ -50,6 +50,7 @@ M.new = function(opts)
     after_finish = opts.after_finish,
     linecount = opts.linecount or 2,
     words_row = 4,
+    pad = 0, -- empty rows above the content, to center it vertically
     default_lines = {},
     ui_lines = {},
     timer = vim.uv.new_timer(),
@@ -85,10 +86,28 @@ function Session:detach()
   self.buf = nil
 end
 
-function Session:initialize_volt()
-  volt.gen_data {
-    { buf = self.buf, layout = self.layout, xpad = state.xpad, ns = state.ns },
-  }
+-- the window shows this session's buffer
+function Session:shown()
+  return state.win ~= nil and api.nvim_win_is_valid(state.win) and api.nvim_win_get_buf(state.win) == self.buf
+end
+
+-- register the layout with volt. recenter: recompute the padding that centers the content in
+-- the window, leaving room for the results box so the text doesn't move when a test ends
+function Session:initialize_volt(recenter)
+  local gen = function()
+    volt.gen_data {
+      { buf = self.buf, layout = self.layout, xpad = state.xpad, ns = state.ns },
+    }
+  end
+
+  if recenter then
+    self.pad = 0
+    gen()
+    local results_rows = self.finished and 0 or 2
+    self.pad = math.max(0, math.floor((state.h - voltstate[self.buf].h - results_rows) / 2))
+  end
+
+  gen()
 
   -- the typed lines start right after the "words" section's first row
   for _, section in ipairs(voltstate[self.buf].layout) do
@@ -99,19 +118,33 @@ function Session:initialize_volt()
   end
 end
 
--- start a new test in the open window: new text, timer and stats reset, window resized.
--- The height is read back from volt, which sums the line counts of the layout sections.
+-- buffer rows: the window's height, more if the content is taller (small terminals: scrolls)
+function Session:height()
+  return math.max(state.h, voltstate[self.buf].h)
+end
+
+function Session:place_cursor()
+  if self:shown() then
+    api.nvim_win_set_cursor(state.win, { self.words_row + 1, state.xpad })
+  end
+end
+
+-- start a new test: new text, timer and stats reset, content re-centered
 function Session:reset()
   self:reset_vars()
   self:gen_default_lines()
-
-  self:initialize_volt()
-  state.h = voltstate[self.buf].h
-
+  self:initialize_volt(true)
   self:set_emptylines()
-  api.nvim_win_set_height(state.win, state.h)
   volt.redraw(self.buf, "all")
-  api.nvim_win_set_cursor(state.win, { self.words_row + 1, state.xpad })
+  self:place_cursor()
+end
+
+-- re-center without changing the test (window resized before the test started)
+function Session:relayout()
+  self:initialize_volt(true)
+  self:set_emptylines()
+  volt.redraw(self.buf, "all")
+  self:place_cursor()
 end
 
 -------------------------------- text --------------------------------
@@ -139,7 +172,7 @@ function Session:set_emptylines()
 
   local lines = {}
 
-  for i = 1, state.h do
+  for i = 1, self:height() do
     local str = (i > self.words_row and i <= maxline) and "" or string.rep(" ", state.w_with_pad)
     table.insert(lines, str)
   end
@@ -288,9 +321,6 @@ function Session:finish()
   self.finished = true
   vim.cmd.stopinsert()
 
-  state.h = state.h + 2
-  api.nvim_win_set_height(state.win, state.h)
-
   vim.schedule(function()
     self:get_accuracy()
     self:count_correct_words()
@@ -301,8 +331,9 @@ function Session:finish()
       self:on_finish()
     end
 
-    self:set_emptylines()
+    -- same padding: the results use the rows kept free for them
     self:initialize_volt()
+    self:set_emptylines()
     volt.redraw(self.buf, "all")
 
     if self.after_finish then

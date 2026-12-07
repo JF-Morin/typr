@@ -2,18 +2,23 @@ local M = {
   ns = vim.api.nvim_create_namespace "Typr",
   xpad = 2,
   w = 80,
-  h = 20, -- height of the open window
+  h = 20, -- text rows of the window (its height without the tab bar)
+
+  -- the window (lua/typr/window.lua)
+  win = nil,
+  tab = nil, -- "typing" | "stats": tab shown
+  last_tab = nil, -- for config.default_tab = "last"
+  views = {}, -- tab -> buffer
   -- typing sessions (lua/typr/session.lua): the test state of each typing view
   sessions = {},
-  months_toggled = false,
-  tab = "  Dashboard",
-  winlayout = "horizontal",
-  horiz_i = 1,
+
+  -- stats tab: sub-tab shown, activity months toggle
+  stats_view = { tab = "  Dashboard", months_toggled = false },
 
   ----------------------- user config -----------------------
   config = {
     mode = "words", -- words, phrases
-    winlayout = "responsive",
+    default_tab = "last", -- tab :Typr opens on: "last" (last used, typing at first) | "typing" | "stats"
     kblayout = "qwerty",
     wpm_goal = 130,
     numbers = false,

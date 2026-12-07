@@ -60,17 +60,6 @@ local keys_accuracy = function()
 
   table.insert(lines, 1, { { "   Average of Key Accuracies" } })
 
-  if state.winlayout == "horizontal" then
-    table.insert(lines[1], { "  " })
-
-    local virts =
-      { { " Ctrl ", "visual" }, { " + ", "comment" }, { " t ", "visual" }, { " Cycle panes ", "commentfg" } }
-
-    for _, v in ipairs(virts) do
-      table.insert(lines[1], v)
-    end
-  end
-
   local worst_keys = ""
   if #keys >= 3 then
     worst_keys = keys[1][1] .. " " .. keys[2][1] .. " " .. keys[3][1]
@@ -232,7 +221,7 @@ local activity_heatmap = function()
   local four_colors = { "red", "green", "blue", "yellow" }
   local monthshl = vim.list_extend(vim.list_extend(four_colors, four_colors), four_colors)
 
-  local months_i = state.months_toggled and 6 or 1
+  local months_i = state.stats_view.months_toggled and 6 or 1
   local months_end = (months_i + 6)
   local months_to_show = 7
   local squares_len = months_to_show * 4

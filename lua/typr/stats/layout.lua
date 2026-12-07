@@ -10,38 +10,14 @@ local components = {
   ["  History"] = history,
 }
 
-local divider = function()
-  local result = {}
-
-  for _ = 1, state.h do
-    table.insert(result, { { "│", "linenr" } })
-  end
-
-  return result
-end
-
-local horiz_layout = {
-  {
-    name = "typrStats",
-    lines = function()
-      local view_order = { dashboard, keystrokes, history }
-      local i = state.horiz_i
-      local i2 = i == 3 and 1 or i + 1
-
-      return voltui.grid_col {
-        { lines = view_order[i](), w = state.w_with_pad, pad = 2 },
-        { lines = divider(), pad = 2, w = 1 },
-        { lines = view_order[i2](), w = state.w_with_pad },
-      }
-    end,
-  },
-}
+-- sub-tab names, as shown (with icons); keys D / K / H
+local names = { "  Dashboard", "Keystrokes", "  History" }
 
 local vertical_layout = {
   {
     lines = function()
-      local data = { "  Dashboard", "Keystrokes", "_pad_", "  History" }
-      return voltui.tabs(data, state.w_with_pad, { active = state.tab })
+      local data = { names[1], names[2], "_pad_", names[3] }
+      return voltui.tabs(data, state.w_with_pad, { active = state.stats_view.tab })
     end,
     name = "tabs",
   },
@@ -55,13 +31,12 @@ local vertical_layout = {
 
   {
     lines = function()
-      return components[state.tab]()
+      return components[state.stats_view.tab]()
     end,
     name = "typrStats",
   },
 }
 
-return {
-  vertical = vertical_layout,
-  horizontal = horiz_layout,
-}
+-- the stats tab: sub-tabs Dashboard / Keystrokes / History
+vertical_layout.subtabs = names
+return vertical_layout

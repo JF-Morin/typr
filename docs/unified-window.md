@@ -39,7 +39,7 @@ Why one buffer per view instead of redrawing one buffer: in typing views the tex
 
 Window-local settings (`wrap`, `virtualedit`, `sidescrolloff`, highlight namespace via `nvim_win_set_hl_ns`, `FloatBorder`/`Normal` links) are set once on the window and survive buffer swaps. `cursorline` is turned on only while `lessons_map` is shown.
 
-Buffers are created lazily the first time a view is shown and all deleted when the window closes.
+Buffers are created when the window opens (Stats first: its height sets the window's) and all deleted when it closes.
 
 ### 2.2 Tab bar
 
@@ -300,7 +300,12 @@ Everything else unchanged, including `config.lessons`.
 1. ✅ **Sessions**: move the typing engine into `session.lua` with one session for the current window. No visible change; existing e2e test passes (adjusted to the new state paths).
    - Done: `lua/typr/session.lua` (`session.new`, `Session:reset/attach/finish/...`, `session.get(buf)`); one session (`require("typr").typing_session()`, kept in `state.sessions.typing` across window open/close so the line count survives) shared by words / phrases / lessons until phase 3. `words_row` is now read from the layout. `stats.utils.save(stats, secs)` takes the test instead of reading globals.
    - Also fixed: the first key of every test was timed from `lasttime = 0` (time since Neovim started) and added to that key's average speed; the first key is now not timed.
-2. **Window shell**: `window.lua`, winbar tab bar, view buffers for Typing and Stats in one fixed-size window, `<Tab>`/`<S-Tab>`, `default_tab`, commands, `VimResized`, typing view centering. Stats vertical-only, `m` for months, horizontal layout removed.
+2. ✅ **Window shell**: `window.lua`, winbar tab bar, view buffers for Typing and Stats in one fixed-size window, `<Tab>`/`<S-Tab>`, `default_tab`, commands, `VimResized`, typing view centering. Stats vertical-only, `m` for months, horizontal layout removed.
+   - Done: `lua/typr/window.lua` (`open`, `show`, `next_tab`/`prev_tab`, `resize`, `close`, `winbar`); tabs Typing and Stats (Lessons stays a mode of Typing until phase 3; `:TyprLessons` opens the Typing tab in lessons mode). View buffers are created when the window opens (not lazily): the Stats buffer first, since the tallest Stats sub-tab sets the window height (`state.stats_h`).
+   - `state.h` = text rows (window height minus the winbar). `Session:initialize_volt(true)` computes the top padding (`pad` section in `ui/layout.lua`) keeping 2 rows for the results box; `Session:finish()` keeps the padding, so the text never moves. Tests no longer resize the window (`api.set_linecount` / `api.restart` are `Session:reset()`).
+   - `VimResized`: new size and position; the Typing view is re-centered only if its test has not started.
+   - Typr no longer calls `volt.mappings`: `q` / `<Esc>` / `<Tab>` / `<S-Tab>` / `<C-t>` are mapped per view, and the window's `WinClosed` closes everything (backdrop, views, timers).
+   - Stats: `stats/init.lua` builds the view (`create_view`, `refresh` on every show), `stats/layout.lua` is the vertical layout only (`.subtabs` = names), sub-tab and months state in `state.stats_view`. Highlights for Stats are set after the views exist (they mix volt's `ExRed`/`ExGreen`..., defined once volt has run).
 3. **Lessons tab**: lessons move out of the Typing tab into their own session/buffer; map view; `<BS>`/`L` back to the map; remove `l`, the Lessons button and the `vim.ui.select` picker.
 4. **Pause / resume** on view switches.
 5. **Stats Lessons panel** (+ `total_secs` in progress).

@@ -78,16 +78,8 @@ M.set_linecount = function(x)
   end
 
   local s = session()
-  local diff = x - s.linecount
   s.linecount = x
-  state.h = state.h + diff
-  s:gen_default_lines()
-  s:set_emptylines()
-  vim.api.nvim_win_set_height(state.win, state.h)
-
-  s:initialize_volt()
-
-  volt.redraw(s.buf, "all")
+  s:reset()
 end
 
 M.restart = function()
@@ -101,14 +93,7 @@ M.restart = function()
     return
   end
 
-  s:reset_vars()
-
-  state.h = state.h - 2
-  vim.api.nvim_win_set_height(state.win, state.h)
-  s:set_emptylines()
-  s:gen_default_lines()
-  s:initialize_volt()
-  volt.redraw(s.buf, "all")
+  s:reset()
 end
 
 return M

@@ -245,12 +245,10 @@ M.on_close = function()
   state.lesson = nil
 end
 
--- :TyprLessons
+-- :TyprLessons: lessons mode in the Typing tab (lessons get their own tab in phase 3)
 M.open = function()
   M.enter()
-  if not window_open() then
-    require("typr").open()
-  end
+  require("typr.window").open "typing"
 end
 
 -- forget the progress of the current curriculum

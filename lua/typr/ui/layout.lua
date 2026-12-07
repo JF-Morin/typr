@@ -7,7 +7,21 @@ local empty_line = {
   name = "emptyline",
 }
 
+-- empty rows above the content, centering it in the window (Session:initialize_volt)
+local pad = {
+  lines = function(buf)
+    local lines = {}
+    for i = 1, require("typr.session").get(buf).pad do
+      lines[i] = {}
+    end
+    return lines
+  end,
+  name = "pad",
+}
+
 return {
+  pad,
+
   {
     lines = ui.headerbtns,
     name = "headerbtns",
