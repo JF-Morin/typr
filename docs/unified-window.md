@@ -310,7 +310,10 @@ Everything else unchanged, including `config.lessons`.
    - Done: `lessons.session()` (its own typing session, layout `lessons/layout.lua`), `lessons.create_view()` (typing view, keys `<CR>` `<C-r>` `<BS>` `L`), `lessons/map.lua` (map view, `create_view` / `refresh`). `window.show_lessons_view("map" | "typing")`; `state.lessons_view` remembers which one the tab shows. `Session:create_view()` / `Session:user_hooks()` build both typing views (`config.mappings` / `on_attach` run for each).
    - Typing tab: free practice only. `config.mode = "lessons"` falls back to words; header buttons restored to upstream; `api` has no lessons guards.
    - Differences from the mockup in 3.2: the map's key hints are on the second row (under the summary) instead of at the bottom, so they stay visible when the list scrolls; status icons are Nerd Font glyphs (play / check / lock) instead of emoji (emoji width varies between terminals); the selected row is drawn with `Visual` (no `cursorline`); mouse selection of rows is not implemented.
-4. **Pause / resume** on view switches.
+4. ✅ **Pause / resume** on view switches.
+   - Done: `window.show()` calls `Session:pause()` on the view it hides (timer stopped if a test is in progress). The next keystroke in that test restarts the timer with a 1 s delay (no extra second counted) and skips timing that key (`lasttime = 0`), so neither WPM nor per-key times include the time away. `Session:in_progress()`, `Session:resume_position()`.
+   - Also fixed: `i` always put the cursor back at the start of the first line, so continuing a test after `<Esc>` (or now after a tab switch) typed over it; it now continues after the last typed character (or at the start of the next line).
+   - Resize (9): typing views are re-laid out unless a test is in progress; a finished test (results shown) is re-laid out too.
 5. **Stats Lessons panel** (+ `total_secs` in progress).
 6. **Tests and docs**: update `tests/e2e.lua` (tabs, views, pause, map navigation, single window), README (one window, tabs, `default_tab`, `winlayout` removed), `CLAUDE.md`, this spec.
 
@@ -321,7 +324,7 @@ Everything else unchanged, including `config.lessons`.
 - Lesson attempt unfinished when the window closes → dropped (unchanged). Typing test unfinished → dropped.
 - Tab switch in insert mode: `<Tab>` is only mapped in normal mode; in insert mode it inserts a tab (counted as a wrong char, as today).
 - Terminal shorter than ~26 lines: typing views scroll (2.3).
-- Terminal resized while a test runs: layout recomputed; typed lines are kept (padding change only moves rows above them; implementation must shift typed lines with the padding, or keep padding fixed until the test ends — decide in phase 2, prefer keeping it fixed until the next reset).
+- Terminal resized while a test is in progress: the window is resized, the view's padding is kept until the test ends (typed lines don't move); views without a test in progress are re-centered.
 - `config.mode = "lessons"` from an older config → treated as `"words"`; `winlayout` set → ignored.
 - Lesson progress / stats changed by a test → Stats and the map redraw when shown.
 - `volt.mappings` `<C-t>` buffer cycling → overridden (5.1).

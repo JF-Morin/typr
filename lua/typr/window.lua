@@ -211,7 +211,13 @@ M.show = function(tab)
     return
   end
 
-  if api.nvim_win_get_buf(state.win) ~= buf then
+  local current = api.nvim_win_get_buf(state.win)
+  if current ~= buf then
+    -- a test in progress in the view being hidden: its clock stops while away
+    local leaving = require("typr.session").get(current)
+    if leaving then
+      leaving:pause()
+    end
     api.nvim_win_set_buf(state.win, buf)
   end
 
@@ -253,7 +259,7 @@ M.prev_tab = function()
   cycle(-1)
 end
 
--- terminal resized: new height and position; a typing view not started yet is re-centered
+-- terminal resized: new height and position, views re-laid out
 M.resize = function()
   if not M.is_open() then
     return
@@ -265,8 +271,9 @@ M.resize = function()
     api.nvim_win_set_config(state.dim_win, dim_config())
   end
 
+  -- typing views are re-centered unless a test is in progress (its typed lines would move)
   for _, s in ipairs { require("typr").typing_session(), require("typr.lessons").session() } do
-    if s.buf and not s.lastchar then
+    if s.buf and not s:in_progress() then
       s:relayout()
     end
   end

@@ -94,6 +94,18 @@ local function type_test(which, wrong)
   end
 end
 
+-- type characters [from, to] of line i of the current test (insert mode, cursor in place)
+local function type_chars(which, i, from, to)
+  local s = S(which)
+  local text = q(s .. ".default_lines")[i]
+  local row = q(s .. ".words_row") + i
+  for j = from, math.min(to, #text) do
+    local c = text:sub(j, j)
+    input(c == "<" and "<lt>" or c)
+    wait(("#vim.api.nvim_buf_get_lines(%s.buf, %d, %d, false)[1] >= %d"):format(s, row - 1, row, 2 + j))
+  end
+end
+
 local function type_step(wrong)
   type_test("lessons", wrong)
   return wait [[T.state.lesson.phase ~= "typing"]]
@@ -140,6 +152,46 @@ check(
   "l does nothing in Typing (lessons have their own tab)",
   q "T.shown()" == "typing" and q "T.state.config.mode" == "words"
 )
+
+-------------------------------------------------------------------- pause / resume
+to_normal()
+input "<C-r>"
+wait "T.s().lastchar == nil"
+local lines = q "T.s().default_lines"
+local t0 = vim.uv.hrtime()
+input "i"
+wait [[vim.api.nvim_get_mode().mode == "i"]]
+type_chars("typing", 1, 1, 10)
+to_normal()
+input "<Tab>"
+check("switching tab mid-test pauses it", wait "T.shown() == 'lessons_map'" and q "T.s().paused == true")
+local secs_away = q "T.s().secs"
+vim.wait(2500)
+check("paused: the clock doesn't run while away", q "T.s().secs" == secs_away, { secs_away, q "T.s().secs" })
+input "<S-Tab>"
+check("back on Typing", wait "T.shown() == 'typing'")
+input "i"
+wait [[vim.api.nvim_get_mode().mode == "i"]]
+local words_row = q "T.s().words_row"
+check(
+  "i resumes after the last typed character",
+  vim.deep_equal(q "vim.api.nvim_win_get_cursor(0)", { words_row + 1, 12 }),
+  q "vim.api.nvim_win_get_cursor(0)"
+)
+type_chars("typing", 1, 11, #lines[1])
+check("unpaused by typing", q "T.s().paused == false")
+for i = 2, #lines do
+  wait(("vim.api.nvim_win_get_cursor(0)[1] == %d"):format(words_row + i))
+  type_chars("typing", i, 1, #lines[i])
+end
+check("test finishes after resuming", wait "T.s().finished == true")
+local elapsed = (vim.uv.hrtime() - t0) / 1e9
+check("time away not counted", q "T.s().secs" <= elapsed - 2.5 + 1.5, { secs = q "T.s().secs", elapsed = elapsed })
+check("full accuracy: typing continued in the right place", q "T.s().stats.accuracy" == 100, q "T.s().stats.accuracy")
+local slowest_key =
+  q "(function() local m = 0 for _, v in pairs(T.s().stats.char_times) do m = math.max(m, v) end return m end)()"
+check("the time away isn't a key's time", slowest_key < 2000, slowest_key)
+sizes_ok("after resume", "typing")
 
 -------------------------------------------------------------------- tabs and commands
 input "<Tab>"
@@ -237,7 +289,7 @@ check("lesson results box: Lesson, stars, Passed", res:find "Lesson:" and res:fi
 local saved =
   q [[require("typr.lessons.progress").load(T.state.config.lessons.filepath).curricula["layout:qwerty"].lessons]]
 check("progress file: letters-1 passed, letters-2 unlocked", saved["letters-1"].passed and saved["letters-2"].unlocked)
-check("stats: test level untouched by lessons (times still 1)", q "T.state.data.times" == 1)
+check("stats: test level untouched by lessons (times still 2)", q "T.state.data.times" == 2)
 check("stats: per key accuracy recorded", q "T.state.data.char_accuracy.f == 100")
 
 -------------------------------------------------------------------- fail a lesson
@@ -281,7 +333,22 @@ check(
 sizes_ok("ctrl-r", "lessons")
 
 -------------------------------------------------------------------- tabs keep the lesson, back to the map
-type_step(false)
+to_normal()
+input "i"
+wait [[vim.api.nvim_get_mode().mode == "i"]]
+type_chars("lessons", 1, 1, 5)
+to_normal()
+input "<Tab>"
+check("switching tab mid-step pauses the lesson", wait "T.shown() == 'stats'" and q "T.ls().paused == true")
+input "<S-Tab>"
+wait "T.shown() == 'lessons_typing'"
+input "i"
+wait [[vim.api.nvim_get_mode().mode == "i"]]
+type_chars("lessons", 1, 6, 999)
+for i = 2, #q "T.ls().default_lines" do
+  type_chars("lessons", i, 1, 999)
+end
+check("step finished after resuming", wait [[T.state.lesson.phase ~= "typing"]])
 to_normal()
 input "<Tab>"
 check("<Tab> from a lesson -> Stats", wait "T.shown() == 'stats'")

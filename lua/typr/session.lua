@@ -67,6 +67,7 @@ function Session:reset_vars()
   self.lasttime = 0
   self.secs = 0
   self.finished = false
+  self.paused = false
   self.stats = new_stats()
   self.timer:stop()
 end
@@ -139,7 +140,7 @@ function Session:reset()
   self:place_cursor()
 end
 
--- re-center without changing the test (window resized before the test started)
+-- re-center without changing the test (window resized while no test is in progress)
 function Session:relayout()
   self:initialize_volt(true)
   self:set_emptylines()
@@ -303,9 +304,10 @@ end
 
 -------------------------------- typing --------------------------------
 
-function Session:start_timer()
+-- delay: ms before the first tick (0 at the start of a test: the first second counts at once)
+function Session:start_timer(delay)
   self.timer:start(
-    0,
+    delay or 0,
     1000,
     vim.schedule_wrap(function()
       self.secs = self.secs + 1
@@ -314,6 +316,42 @@ function Session:start_timer()
       end
     end)
   )
+end
+
+-- a test has started and is not finished
+function Session:in_progress()
+  return self.lastchar ~= nil and not self.finished
+end
+
+-- the view is hidden (tab switch): stop the clock until the next keystroke in this test
+function Session:pause()
+  if self:in_progress() and not self.paused then
+    self.timer:stop()
+    self.paused = true
+  end
+end
+
+-- where typing continues in a test in progress: after the last typed character, or at the
+-- start of the next line when the last typed line is complete
+function Session:resume_position()
+  local last
+  for row = self.words_row + 1, self.words_row_end do
+    local line = api.nvim_buf_get_lines(self.buf, row - 1, row, false)[1] or ""
+    if line ~= "" then
+      last = row
+    end
+  end
+
+  if not last then
+    return { self.words_row + 1, state.xpad }
+  end
+
+  local line = api.nvim_buf_get_lines(self.buf, last - 1, last, false)[1]
+  local target = self.default_lines[last - self.words_row] or ""
+  if #line >= #target + state.xpad and last < self.words_row_end then
+    return { last + 1, state.xpad }
+  end
+  return { last, #line }
 end
 
 function Session:finish()
@@ -388,8 +426,13 @@ function Session:create_view()
   local map = function(mode, key, fn)
     vim.keymap.set(mode, key, fn, { buffer = buf })
   end
+  -- start typing, or continue a test in progress where it stopped
   map("n", "i", function()
-    self:place_cursor()
+    if self:in_progress() and self:shown() then
+      api.nvim_win_set_cursor(state.win, self:resume_position())
+    else
+      self:place_cursor()
+    end
     vim.cmd.startinsert()
   end)
   map("n", "o", "")
@@ -416,8 +459,15 @@ function Session:attach()
         return true -- buffer replaced: detach
       end
 
-      if not self.lastchar and api.nvim_get_mode().mode == "i" then
-        self:start_timer()
+      if api.nvim_get_mode().mode == "i" then
+        if not self.lastchar then
+          self:start_timer()
+        elseif self.paused then
+          -- back from another view: the clock goes on, the time away isn't a key's time
+          self.paused = false
+          self.lasttime = 0
+          self:start_timer(1000)
+        end
       end
 
       local curline = api.nvim_get_current_line():sub(3)
