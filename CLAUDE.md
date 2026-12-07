@@ -15,6 +15,10 @@ Typr is a Neovim plugin (pure Lua) for typing practice with a stats dashboard. I
 - Pure modules (`lessons/curriculum.lua`, `lessons/textgen.lua`, `lessons/progress.lua`, `stats/utils.lua`) are tested headless without volt (`tests/stats.lua` stubs it via `package.preload`).
 - End-to-end tests (`tests/e2e.lua`) drive an embedded nvim (`jobstart({"nvim","--embed","--headless",...}, {rpc=true})`) with `nvim_input`, **one key per round-trip**. Neovim inserts queued keys as a single change, so sending a whole line at once never triggers typr's per-keystroke end-of-line detection. `<Esc>` in normal mode closes typr (volt mapping): only send it from insert mode. Feeding keys with `nvim_feedkeys(..., "x!")` in `-l` scripts makes headless nvim exit once input runs out.
 
+## In-progress work
+
+Branch `feature/UnifiedWindow` replaces the typing and stats windows with one tabbed window (Typing · Lessons · Stats), specified in `docs/unified-window.md`. Follow that spec and update it when a design decision changes; the architecture notes below describe the code before that change.
+
 ## Architecture
 
 **Global state singleton** — `lua/typr/state.lua` holds everything: window/buffer handles, layout dimensions (`w`, `h`, `xpad`, `words_row`, `linecount`), the current test (`default_lines` = target text, `ui_lines` = colored virt-text chunks, `stats`), persisted stats (`data`), the lesson session (`lesson`), and user config (`state.config`, merged in `setup()` via `tbl_deep_extend`). Both windows share this module, including `state.win` and `state.h`.
