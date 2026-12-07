@@ -63,12 +63,18 @@ check(
 check("fail: best stored with 0 stars", cs.lessons["letters-1"].best.stars == 0 and r.new_best)
 check("fail: next still locked", not P.is_unlocked(cs, q, "letters-2", true))
 
+check("fail: time recorded (no secs given = 0)", cs.lessons["letters-1"].total_secs == 0)
+
 -- record: pass
 r = P.record(cs, q, "letters-1", { wpm = 26, accuracy = 98, key_misses = {} }, cfg)
 check("pass: 2 stars, unlocks letters-2", r.stars == 2 and r.passed and r.unlocked == "letters-2" and r.new_best, r)
 check("pass: current moves on", cs.current == "letters-2")
 check("pass: next unlocked", P.is_unlocked(cs, q, "letters-2", true))
 check("pass: misses replaced by last attempt", next(cs.lessons["letters-1"].key_misses) == nil)
+
+local before_secs = cs.lessons["letters-1"].total_secs
+P.record(cs, q, "letters-1", { wpm = 1, accuracy = 1, secs = 42 }, cfg)
+check("time in lesson accumulates", cs.lessons["letters-1"].total_secs == before_secs + 42)
 
 -- replay passed lesson worse: best kept, still passed, no new unlock, current unchanged
 r = P.record(cs, q, "letters-1", { wpm = 16, accuracy = 95 }, cfg)

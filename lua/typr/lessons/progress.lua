@@ -171,6 +171,7 @@ M.record = function(cs, curriculum, id, result, cfg)
   entry.unlocked = true
   entry.attempts = (entry.attempts or 0) + 1
   entry.last_played = os.time()
+  entry.total_secs = (entry.total_secs or 0) + (result.secs or 0) -- missing in older files: 0
   entry.key_misses = result.key_misses or {}
 
   local new_best = is_better(scored, entry.best)

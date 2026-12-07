@@ -314,7 +314,9 @@ Everything else unchanged, including `config.lessons`.
    - Done: `window.show()` calls `Session:pause()` on the view it hides (timer stopped if a test is in progress). The next keystroke in that test restarts the timer with a 1 s delay (no extra second counted) and skips timing that key (`lasttime = 0`), so neither WPM nor per-key times include the time away. `Session:in_progress()`, `Session:resume_position()`.
    - Also fixed: `i` always put the cursor back at the start of the first line, so continuing a test after `<Esc>` (or now after a tab switch) typed over it; it now continues after the last typed character (or at the start of the next line).
    - Resize (9): typing views are re-laid out unless a test is in progress; a finished test (results shown) is re-laid out too.
-5. **Stats Lessons panel** (+ `total_secs` in progress).
+5. ✅ **Stats Lessons panel** (+ `total_secs` in progress).
+   - Done: `lua/typr/stats/lessons.lua` (title + curriculum key, summary box: passed, stars, current lesson; one bar per unit with passed/total and stars; attempts and time in lessons; keys missed most in the last attempt of each lesson), sub-tab `󰑴 Lessons`, key `L`. `progress.record` accumulates `entry.total_secs`.
+   - Sub-tabs now have different heights: switching sub-tab (and refreshing the tab) clears the Stats buffer's extmarks before redrawing, otherwise rows of a taller sub-tab stayed under a shorter one.
 6. **Tests and docs**: update `tests/e2e.lua` (tabs, views, pause, map navigation, single window), README (one window, tabs, `default_tab`, `winlayout` removed), `CLAUDE.md`, this spec.
 
 ## 9. Edge cases

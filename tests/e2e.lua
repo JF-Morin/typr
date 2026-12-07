@@ -370,6 +370,33 @@ check("header shows best stars", q("T.section('lessons', 'header')"):find "★" 
 input "<BS>"
 check("<BS> -> map", wait "T.shown() == 'lessons_map'")
 
+-------------------------------------------------------------------- Stats: Lessons panel
+input "<Tab>"
+wait "T.shown() == 'stats'"
+input "L"
+check("L -> Lessons panel", wait "T.state.stats_view.tab == '󰑴 Lessons'")
+local panel = q "T.render()"
+check("panel: passed count", panel:find("Passed 1 / 36", 1, true) ~= nil, panel)
+check(
+  "panel: unit bars",
+  panel:find("Home row", 1, true) and panel:find("1/5", 1, true) and panel:find("Symbols", 1, true)
+)
+check("panel: attempts (2: letters-1 pass, letters-2 fail)", panel:find("Attempts 2", 1, true) ~= nil)
+check("panel: time in lessons recorded", panel:find("Time in lessons 0:00:00", 1, true) == nil)
+check("panel: keys missed (letters-2 failed)", panel:find("Keys missed most none", 1, true) == nil)
+check("panel: nothing left from a taller sub-tab", panel:find("Last 10", 1, true) == nil)
+check("panel: no stale extmarks", #q "T.stale_extmarks(T.state.views.stats)" == 0)
+check("window height unchanged on the panel", q "vim.api.nvim_win_get_height(T.state.win)" == fixed_height)
+input "D"
+check(
+  "D -> Dashboard drawn in full again",
+  wait "T.state.stats_view.tab ~= '󰑴 Lessons'" and q("T.render()"):find("Last 10", 1, true) ~= nil
+)
+input "L"
+wait "T.state.stats_view.tab == '󰑴 Lessons'"
+input "<S-Tab>"
+check("back to the Lessons map", wait "T.shown() == 'lessons_map'")
+
 -------------------------------------------------------------------- resize
 q "(function() vim.o.lines = 30; vim.api.nvim_exec_autocmds('VimResized', {}) end)()"
 check("resize: shorter window", wait "vim.api.nvim_win_get_height(T.state.win) == 25")

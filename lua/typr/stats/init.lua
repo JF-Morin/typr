@@ -1,4 +1,4 @@
--- The Stats tab of the typr window: sub-tabs Dashboard / Keystrokes / History.
+-- The Stats tab of the typr window: sub-tabs Dashboard / Keystrokes / History / Lessons.
 
 local M = {}
 local api = vim.api
@@ -12,9 +12,16 @@ M.open = function()
   require("typr.window").open "stats"
 end
 
+-- sub-tabs have different heights: clear what a taller one drew before redrawing
+local function redraw(buf)
+  utils.init_volt(buf)
+  api.nvim_buf_clear_namespace(buf, state.ns, 0, -1)
+  volt.redraw(buf, "all")
+end
+
 local function show_subtab(buf, name)
   state.stats_view.tab = name
-  volt.redraw(buf, "all")
+  redraw(buf)
 end
 
 -- create the stats buffer; returns it and the height of its tallest sub-tab
@@ -49,6 +56,9 @@ M.create_view = function()
   map("H", function()
     show_subtab(buf, subtab_names[3])
   end)
+  map("L", function()
+    show_subtab(buf, subtab_names[4])
+  end)
   map("m", function()
     state.stats_view.months_toggled = not state.stats_view.months_toggled
     volt.redraw(buf, "typrStats")
@@ -59,8 +69,7 @@ end
 
 -- redraw with the latest data (a test may have finished since the tab was last shown)
 M.refresh = function(buf)
-  utils.init_volt(buf)
-  volt.redraw(buf, "all")
+  redraw(buf)
 end
 
 return M
